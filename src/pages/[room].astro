@@ -78,9 +78,18 @@ const fonts =
         <Logo />
         <span>{SITE_TITLE}</span>
       </a>
-      <a class="room-back" href={floor.path} data-floor={floor.id}>
-        <span aria-hidden="true">←</span> Back to the lift
-      </a>
+      <nav class="room-crumbs" aria-label="Breadcrumb">
+        <!-- Only this part comes and goes: the room name is the lift's own panel. -->
+        <span class="crumbs-trail">
+          <span>
+            <span>
+              <a class="room-back crumbs-ship" href={floor.path} data-floor={floor.id} title="Back to the lift">Ship</a>
+              <span class="crumbs-sep" aria-hidden="true">/</span>
+            </span>
+          </span>
+        </span>
+        <span class="room-crumbs-here" aria-current="page">{room.title}</span>
+      </nav>
     </header>
 
     <main>
@@ -195,10 +204,6 @@ const fonts =
         <div class="room-fade" aria-hidden="true"></div>
 
         <div class="room-title">
-          <p class="room-floor">
-            <span>Floor {floor.level}</span>
-            <span>{floor.name}</span>
-          </p>
           <h1>{room.title}</h1>
           <p class="room-intro">{room.intro}</p>
         </div>

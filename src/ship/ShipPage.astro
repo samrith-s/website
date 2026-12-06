@@ -253,10 +253,26 @@ const shots = Object.fromEntries(
           <span>{SITE_TITLE}</span>
         </a>
         <p class="ship-panel" aria-live="polite">
-          <span class="ship-panel-label">Floor</span>
-          <span class="ship-panel-level" data-panel-level>{here.level}</span>
+          <!-- Opens as you walk into a room: the room page's "Ship / <room>". -->
+          <span class="crumbs-trail" aria-hidden="true">
+            <span>
+              <span>
+                <span class="crumbs-ship">Ship</span>
+                <span class="crumbs-sep">/</span>
+              </span>
+            </span>
+          </span>
           <span class="ship-panel-name" data-panel-name>{here.name}</span>
         </p>
+        <!-- The page is the same for every floor: name the one in the URL before the first paint. -->
+        <script
+          is:inline
+          set:html={`(() => {
+            const names = ${JSON.stringify(Object.fromEntries(FLOORS.map((f) => [f.path.replace("/", ""), f.name])))};
+            const name = names[location.hash];
+            if (name) document.currentScript.previousElementSibling.querySelector("[data-panel-name]").textContent = name;
+          })();`}
+        />
       </header>
 
       <div class="ship-card" data-visible="false" aria-live="polite">

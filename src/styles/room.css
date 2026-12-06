@@ -61,8 +61,7 @@
   animation: room-sink 0.42s cubic-bezier(0.5, 0, 0.75, 0) 0.1s forwards;
 }
 
-.room-leaving .room-fade,
-.room-leaving .room-back {
+.room-leaving .room-fade {
   animation: room-fade-out 0.4s ease 0.14s forwards;
 }
 
@@ -123,26 +122,50 @@
   pointer-events: auto;
 }
 
-.room-back {
+/* "Ship / Experience": the lift's floor panel, with the way back in front. */
+.room-crumbs {
+  display: flex;
+  align-items: center;
   padding: 9px 16px;
   border-radius: 999px;
-  background: rgb(14 16 24 / 0.5);
+  background: rgb(14 14 14 / 0.45);
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   backdrop-filter: blur(16px) saturate(1.4);
-  color: var(--hull);
   font-size: 14px;
-  font-weight: 500;
   line-height: 18px;
+  pointer-events: auto;
+}
+
+/* "Ship /" folds away as you leave (the lift opened it as you came in). */
+.room-crumbs .crumbs-trail {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+/* The lift's opening, played backwards: same length, mirrored easing. */
+.room-leaving .room-crumbs .crumbs-trail {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 0.55s cubic-bezier(0.8, 0, 0.8, 0.3),
+    opacity 0.45s ease 0.1s;
+}
+
+.room-back {
+  color: var(--room-muted);
+  font-weight: 500;
   text-decoration: none;
+  transition: color 0.2s ease;
 }
 
-.room-back span {
-  display: inline-block;
-  transition: translate 0.2s ease;
+.room-back:hover,
+.room-back:focus-visible {
+  color: var(--hull);
 }
 
-.room-back:hover span {
-  translate: -3px 0;
+.room-crumbs-here {
+  color: var(--hull);
+  font-weight: 500;
 }
 
 /* ── Hero: the room ────────────────────────────────────────────────────── */
@@ -230,22 +253,6 @@
   display: grid;
   gap: 18px;
   max-width: 480px;
-}
-
-.room-floor {
-  display: flex;
-  gap: 10px;
-  margin: 0;
-  color: var(--room-muted);
-  font-family: var(--font-label);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  line-height: 16px;
-  text-transform: uppercase;
-}
-
-.room-floor span:first-child {
-  color: var(--lamp);
 }
 
 .room-title h1 {
@@ -377,7 +384,7 @@
     display: none;
   }
 
-  .room-back {
+  .room-crumbs {
     padding: 7px 13px;
     font-size: 13px;
   }

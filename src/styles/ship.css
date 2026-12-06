@@ -689,7 +689,6 @@
 .ship-panel {
   display: flex;
   align-items: center;
-  gap: 10px;
   margin: 0;
   padding: 9px 16px;
   border-radius: 999px;
@@ -710,6 +709,46 @@
   font-family: var(--font-label);
   font-size: 13px;
   text-align: center;
+}
+
+/*
+ * "Ship /", in front of the room name: folded away on the lift, it opens as
+ * you walk into a room, and the room page shows it open (as a breadcrumb back).
+ * The clip folds to nothing; the spacing lives inside it, so it folds too.
+ */
+.crumbs-trail {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 0.55s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.45s ease;
+}
+
+.crumbs-trail > span {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.crumbs-trail > span > span {
+  display: flex;
+  gap: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+.ship[data-entering="true"] .crumbs-trail {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+.crumbs-ship {
+  color: #8f8a82;
+  font-weight: 500;
+}
+
+.crumbs-sep {
+  color: rgb(242 239 232 / 0.28);
 }
 
 .ship-panel-name {

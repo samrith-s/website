@@ -96,7 +96,6 @@ export function mountLift(root: HTMLElement) {
   const podEl = root.querySelector<HTMLElement>(".ship-pod");
   const meEl = root.querySelector<HTMLElement>(".ship-me");
   const glassEl = root.querySelector<HTMLElement>(".ship-pod-glass");
-  const panelLevel = root.querySelector<HTMLElement>("[data-panel-level]");
   const panelName = root.querySelector<HTMLElement>("[data-panel-name]");
   const cardEl = root.querySelector<HTMLElement>(".ship-card");
   const cardBlurb = root.querySelector<HTMLElement>("[data-card-blurb]");
@@ -267,6 +266,8 @@ export function mountLift(root: HTMLElement) {
       // Arriving together with the walk (walkDuration was set just above).
       shotIn = moveShot(arrived, 1, Math.max(ROOM_SHOT_SECONDS, walkDuration));
     }
+    // The panel opens into the room page's "Ship / <room>".
+    root.dataset.entering = "true";
     return true;
   }
 
@@ -302,9 +303,6 @@ export function mountLift(root: HTMLElement) {
       return;
     }
     shownFloor = i;
-    if (panelLevel) {
-      panelLevel.textContent = FLOORS[i].level;
-    }
     if (panelName) {
       panelName.textContent = FLOORS[i].name;
     }
@@ -328,7 +326,7 @@ export function mountLift(root: HTMLElement) {
       cardLink.hidden = !floor.href;
       if (floor.href) {
         cardLink.href = floor.href;
-        cardLink.setAttribute("aria-label", `Step inside the ${floor.name}`);
+        cardLink.setAttribute("aria-label", `Step inside: ${floor.name}`);
       }
     }
     if (cardHint) {
@@ -360,6 +358,7 @@ export function mountLift(root: HTMLElement) {
         shotIn = null;
         void moveShot(shotLevel, 0);
       }
+      delete root.dataset.entering;
       state = "boarding";
       startWalk(ROCKET.tubeX, WALK_BACK_SPEED);
     }
@@ -548,6 +547,7 @@ export function mountLift(root: HTMLElement) {
       return;
     }
     delete root.dataset.shot;
+    delete root.dataset.entering;
     shotLevel = null;
     shot = 0;
     if (state === "inPod") {
