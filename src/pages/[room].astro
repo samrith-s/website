@@ -7,7 +7,7 @@ import { ART_PIXEL, FLOORS, ROCKET, SPRITES, TUBE_FRONT } from "@/ship/floors";
 import type { Floor } from "@/ship/floors";
 import Fx from "@/ship/Fx.astro";
 import { startSky } from "@/ship/sky";
-import { frameRoom, ROOMS, shotFor, walkBack, walkBackFor } from "@/ship/rooms";
+import { frameRoom, ROOMS, shotFor } from "@/ship/rooms";
 import type { RoomItem } from "@/ship/rooms";
 import { isPublishedPost } from "@/utils/posts";
 import "@/styles/ship.css";
@@ -37,6 +37,8 @@ const view = {
 const onGrid = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
 const podAt = `translate3d(${onGrid(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${onGrid(floor.dock - SPRITES.pod.height)}px, 0)`;
 const feet = floor.bottom - (floor.bottom - floor.top) * 0.03;
+/** The lift's walking pace (rocket pixels per second; see WALK_OUT_SPEED in lift.ts). */
+const WALK_SPEED = 150;
 const meAt = `translate3d(${onGrid(floor.standX - SPRITES.walk.width / 2)}px, ${onGrid(feet - SPRITES.walk.height)}px, 0)`;
 
 // The library's shelf is the essays themselves.
@@ -71,9 +73,6 @@ const fonts =
     <link href={fonts} rel="stylesheet" />
   </head>
   <body>
-    <!-- The same sky as the lift, behind everything, so it carries straight across. -->
-    <canvas class="ship-stars room-sky" aria-hidden="true"></canvas>
-    <script is:inline set:html={`(${startSky.toString()})(document.currentScript.previousElementSibling);`} />
     <header class="room-header">
       <a class="ship-name" href="/">
         <Logo />
@@ -85,7 +84,10 @@ const fonts =
     </header>
 
     <main>
-      <section class="room-hero">
+      <section class="room-hero" data-shot={JSON.stringify(shot)}>
+        <!-- The same sky as the lift, behind the room only: the list below sits on plain black. -->
+        <canvas class="ship-stars room-sky" aria-hidden="true"></canvas>
+        <script is:inline set:html={`(${startSky.toString()})(document.currentScript.previousElementSibling);`} />
         <!-- The same rocket, room art and animations as the lift, framed on this room. -->
         <div class="room-world" style={{ width: px(ROCKET.width), height: px(ROCKET.height) }} aria-hidden="true">
           <img class="ship-rocket" src={ROCKET.src} alt="" width={ROCKET.width} height={ROCKET.height} draggable="false" />
@@ -118,7 +120,16 @@ const fonts =
             class="ship-me"
             data-pose="idle"
             data-out="true"
-            data-walk={JSON.stringify(walkBackFor(level))}
+            data-walk={JSON.stringify({
+              from: floor.standX,
+              to: ROCKET.tubeX,
+              room: feet,
+              pod: floor.dock - SPRITES.pod.floorInset,
+              speed: WALK_SPEED,
+              w: SPRITES.walk.width,
+              h: SPRITES.walk.height,
+              grid: ART_PIXEL,
+            })}
             style={{
               width: px(SPRITES.walk.width),
               height: px(SPRITES.walk.height),
@@ -143,6 +154,31 @@ const fonts =
               }}
             />
           </div>
+          <div
+            class="ship-pod-glass"
+            style={{
+              width: px(SPRITES.pod.width),
+              height: px(SPRITES.pod.height),
+              backgroundImage: `url(${SPRITES.pod.src})`,
+              transform: podAt,
+              opacity: 0,
+            }}
+          ></div>
+          <!-- The lift itself: clicking it goes back, like the button. -->
+          <a
+            class="room-lift"
+            href={floor.path}
+            data-floor={floor.id}
+            tabindex="-1"
+            aria-hidden="true"
+            title="Back to the lift"
+            style={{
+              left: px(ROCKET.tubeX - SPRITES.pod.width / 2),
+              top: px(floor.top),
+              width: px(SPRITES.pod.width),
+              height: px(floor.bottom - floor.top),
+            }}
+          ></a>
           <div
             class="ship-tube-front"
             style={{
@@ -229,72 +265,135 @@ const fonts =
     </main>
 
     <script>
-      import { ART_PIXEL, SPRITES } from "@/ship/floors";
-      import { walkBack } from "@/ship/rooms";
+      import { frameRoom } from "@/ship/rooms";
+      import type { Shot } from "@/ship/rooms";
 
-      // Back to the lift: the room's words fade, then the lift opens on this
-      // exact shot and pulls back out (see "Room shot" in lift.ts).
-      const LEAVE_MS = 560;
+      /*
+       * Back to the lift, the exact reverse of coming in. All the motion
+       * happens here: the words animate out while the character walks back
+       * into the pod and the camera pulls out to the lift's view of this
+       * floor. Only then does the page change, to a lift already showing
+       * that exact frame, so nothing moves across the cut.
+       */
+      /** The camera move, at least this long (see ROOM_SHOT_SECONDS in lift.ts). */
+      const SHOT_SECONDS = 1.05;
+      /** The pod glass settling over them (see .ship-pod-glass in ship.css). */
+      const GLASS_MS = 260;
       const html = document.documentElement;
       const still = matchMedia("(prefers-reduced-motion: reduce)");
-      const back = document.querySelector<HTMLAnchorElement>(".room-back");
+      const hero = document.querySelector<HTMLElement>(".room-hero");
+      const world = document.querySelector<HTMLElement>(".room-world");
       const me = document.querySelector<HTMLElement>(".ship-me");
-      const grid = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
+      const glass = document.querySelector<HTMLElement>(".ship-pod-glass");
+      const shot: Shot | null = hero?.dataset.shot ? JSON.parse(hero.dataset.shot) : null;
+      const walk = me?.dataset.walk ? JSON.parse(me.dataset.walk) : null;
       const standing = me?.style.transform ?? "";
-      let walking = false;
-      function walk(at: number) {
-        if (!me?.dataset.walk || still.matches) {return;}
-        const path = JSON.parse(me.dataset.walk);
-        me.dataset.pose = "walk";
-        walking = true;
-        const tick = () => {
-          if (!walking) {return;}
-          const step = walkBack(path, (Date.now() - at) / 1000);
-          me.style.transform = `translate3d(${grid(step.x - SPRITES.walk.width / 2)}px, ${grid(step.feet - SPRITES.walk.height)}px, 0) scaleX(-1)`;
-          if (step.t < 1) {
-            requestAnimationFrame(tick);
-          } else {
-            me.dataset.pose = "idle";
+      let leaving = false;
+
+      const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+      const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+      const smooth = (t: number) => t * t * (3 - 2 * t);
+      const smoother = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+      const grid = (v: number) => Math.round(v / walk.grid) * walk.grid;
+      const wait = (ms: number) =>
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, ms);
+        });
+
+      /** Walk into the pod while the camera pulls out; resolves when both are done. */
+      function walkOut() {
+        return new Promise<void>((resolve) => {
+          if (!shot || !walk || !world || !hero || !me) {
+            resolve();
+            return;
           }
-        };
-        tick();
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const close = frameRoom(shot, vw, vh);
+          const wide = frameRoom(shot, vw, vh, 1);
+          const walkSeconds = Math.max(0.25, Math.abs(walk.to - walk.from) / walk.speed);
+          const seconds = Math.max(SHOT_SECONDS, walkSeconds);
+          const px = vw / 2;
+          const py = vh * (vw < 700 ? 0.5 : 0.52);
+          const start = performance.now();
+          me.dataset.pose = "walk";
+          const tick = (now: number) => {
+            if (!leaving) {return;}
+            const elapsed = (now - start) / 1000;
+            // Camera: ease in and out, zooming in log space about the lift's focus.
+            const k = smoother(clamp01(elapsed / seconds));
+            const scale = Math.exp(lerp(Math.log(close.scale), Math.log(wide.scale), k));
+            const cx = lerp((px - close.tx) / close.scale, (px - wide.tx) / wide.scale, k);
+            const cy = lerp((py - close.ty) / close.scale, (py - wide.ty) / wide.scale, k);
+            const tx = px - cx * scale;
+            const ty = py - cy * scale;
+            world.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${scale})`;
+            hero.style.setProperty("--fade-top", `${Math.max(110, ty + shot.top * scale + 24)}px`);
+            hero.style.setProperty("--fade-bottom", `${Math.max(110, vh - (ty + shot.bottom * scale) + 24)}px`);
+            // Walk: steady across the room, stepping up into the pod at the end.
+            const t = clamp01(elapsed / walkSeconds);
+            const inside = t >= 1;
+            const feet = lerp(walk.room, walk.pod, smooth(clamp01((t - 0.75) / 0.25)));
+            me.style.transform = `translate3d(${grid(lerp(walk.from, walk.to, t) - walk.w / 2)}px, ${grid(feet - walk.h)}px, 0) scaleX(${inside ? 1 : -1})`;
+            if (inside && me.dataset.pose === "walk") {
+              me.dataset.pose = "idle";
+              me.dataset.out = "false";
+              if (glass) {glass.style.opacity = "1";}
+            }
+            if (elapsed >= seconds && inside) {
+              resolve();
+            } else {
+              requestAnimationFrame(tick);
+            }
+          };
+          requestAnimationFrame(tick);
+        });
       }
-      back?.addEventListener("click", (event) => {
+
+      async function goBack(link: HTMLAnchorElement) {
+        leaving = true;
+        // Down in the list? Glide back up to the room first.
+        if (window.scrollY > 1 && !still.matches) {
+          const top = new Promise((resolve) => {
+            window.addEventListener("scrollend", resolve, { once: true });
+          });
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          await top;
+        }
+        sessionStorage.setItem("ship:back", JSON.stringify({ id: link.dataset.floor, at: Date.now() }));
+        html.classList.add("room-leaving");
+        if (!still.matches) {
+          await walkOut();
+          await wait(GLASS_MS);
+        }
+        if (leaving) {window.location.href = link.href;}
+      }
+
+      // The back button, and the lift itself in the picture.
+      function onBackClick(event: MouseEvent) {
+        const link = event.currentTarget as HTMLAnchorElement;
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
           return;
         }
         event.preventDefault();
-        // Start walking back to the lift right away; the lift carries the
-        // walk on from the same clock.
-        const at = Date.now();
-        sessionStorage.setItem("ship:back", JSON.stringify({ id: back.dataset.floor, at }));
-        walk(at);
-        const leave = () => {
-          html.classList.add("room-leaving");
-          window.setTimeout(() => {
-            window.location.href = back.href;
-          }, still.matches ? 0 : LEAVE_MS);
-        };
-        // Down in the list? Glide back up to the room first, so the lift
-        // picks up from the shot that's on screen.
-        if (window.scrollY < 2 || still.matches) {
-          leave();
-          return;
-        }
-        window.addEventListener("scrollend", leave, { once: true });
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
-      // Restored from the back/forward cache: show the room again.
+        if (!leaving) {void goBack(link);}
+      }
+      for (const link of document.querySelectorAll<HTMLAnchorElement>(".room-back, .room-lift")) {
+        link.addEventListener("click", onBackClick);
+      }
+
+      // Restored from the back/forward cache: the room, as it opened.
       window.addEventListener("pageshow", (event) => {
-        if (event.persisted) {
-          html.classList.remove("room-leaving");
-          // Back in the room: standing where they were when the page opened.
-          walking = false;
-          if (me) {
-            me.style.transform = standing;
-            me.dataset.pose = "idle";
-          }
+        if (!event.persisted) {return;}
+        leaving = false;
+        html.classList.remove("room-leaving");
+        window.dispatchEvent(new Event("resize"));
+        if (me) {
+          me.style.transform = standing;
+          me.dataset.pose = "idle";
+          me.dataset.out = "true";
         }
+        if (glass) {glass.style.opacity = "0";}
       });
     </script>
   </body>

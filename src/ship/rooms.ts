@@ -167,19 +167,20 @@ export function shotFor(i: number): Shot {
 
 /**
  * A room page's framing: exactly what the lift shows when parked at that
- * floor, zoomed in to 1.2x about the same point.
+ * floor, zoomed in to 1.2x about the same point. With `zoom` 1, it is the
+ * lift's own view of the floor (where the room page hands back to the lift).
  *
  * The one source of truth for the close-up: the lift's camera glides into
  * it and the room page draws it, both inlined before first paint, so the
  * function must stay self-contained (no imports, no closures).
  */
-export function frameRoom(shot: Shot, vw: number, vh: number) {
+export function frameRoom(shot: Shot, vw: number, vh: number, zoom = 1.2) {
   const fit = Math.min(
     (vh * 0.5) / shot.floorH,
     (vw * 0.96) / shot.focusW,
     shot.maxScale
   );
-  const scale = fit * 1.2;
+  const scale = fit * zoom;
   const focusY = vw < 700 ? 0.5 : 0.52;
   const ty = Math.round(vh * focusY - shot.cy * scale);
   return {
@@ -194,42 +195,3 @@ export function frameRoom(shot: Shot, vw: number, vh: number) {
 
 /** Pixels per second (rocket space) when walking back to the lift. */
 export const WALK_BACK_SPEED = 260;
-
-/** The walk from the middle of a room back into the pod, in rocket pixels. */
-export type WalkBack = {
-  from: number;
-  to: number;
-  room: number;
-  pod: number;
-  speed: number;
-};
-
-export function walkBackFor(i: number): WalkBack {
-  const floor = FLOORS[i];
-  return {
-    from: floor.standX,
-    to: ROCKET.tubeX,
-    // Feet on the room floor, a little behind its front edge; and inside the pod.
-    room: floor.bottom - (floor.bottom - floor.top) * 0.03,
-    pod: floor.dock - SPRITES.pod.floorInset,
-    speed: WALK_BACK_SPEED,
-  };
-}
-
-/**
- * Where the character is `seconds` into walking back to the lift: the room
- * page starts the walk the moment "Back to the lift" is clicked, and the lift
- * carries it on from the same clock. Self-contained, as it is inlined.
- */
-export function walkBack(walk: WalkBack, seconds: number) {
-  const duration = Math.max(0.25, Math.abs(walk.to - walk.from) / walk.speed);
-  const t = Math.min(1, Math.max(0, seconds / duration));
-  const up = Math.min(1, Math.max(0, (t - 0.75) / 0.25));
-  const eased = up * up * (3 - 2 * up);
-  return {
-    t,
-    duration,
-    x: walk.from + (walk.to - walk.from) * t,
-    feet: walk.room + (walk.pod - walk.room) * eased,
-  };
-}

@@ -101,11 +101,10 @@
 }
 
 /*
- * The room page has no floor panel or card: they fade as the camera arrives.
- * The name stays put: the room page has it in exactly the same place. The vignette stays: it is sized from the camera every frame, so it
+ * The room page has no card: it fades as the camera arrives. The name and
+ * the room panel stay put: the room page has both in exactly the same place. The vignette stays: it is sized from the camera every frame, so it
  * grows and shrinks with the zoom, and the room page draws the same one.
  */
-.ship[data-shot="true"] .ship-panel,
 .ship[data-shot="true"] .ship-card {
   opacity: 0;
 }

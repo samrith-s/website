@@ -5,7 +5,7 @@ import { ART_PIXEL, FLAMES, FLOORS, ROCKET, SPRITES, TUBE_FRONT } from "@/ship/f
 import Logo from "@/components/Logo.astro";
 import Fx from "@/ship/Fx.astro";
 import { startSky } from "@/ship/sky";
-import { frameRoom, ROOMS, shotFor, walkBack, walkBackFor } from "@/ship/rooms";
+import { frameRoom, ROOMS, shotFor } from "@/ship/rooms";
 import "@/styles/ship.css";
 
 type Props = {
@@ -36,7 +36,7 @@ const shots = Object.fromEntries(
             {
               ...shotFor(i),
               path: floor.path,
-              walk: walkBackFor(i),
+              me: `translate3d(${onGrid(ROCKET.tubeX - SPRITES.walk.width / 2)}px, ${onGrid(floor.dock - SPRITES.pod.floorInset - SPRITES.walk.height)}px, 0)`,
               pod: `translate3d(${onGrid(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${onGrid(floor.dock - SPRITES.pod.height)}px, 0)`,
             },
           ],
@@ -204,15 +204,14 @@ const shots = Object.fromEntries(
       </div>
 
       <!--
-        Back from a room: frame the room's close-up before the first paint, so
-        this page opens on exactly what the room page showed; the lift script
-        then glides the camera back out.
+        Back from a room: the room page walked the character into the pod and
+        pulled the camera out to this floor's view before it left. Draw that
+        exact frame before the first paint, so the page change is invisible.
       -->
       <script
         is:inline
         set:html={`(() => {
           const frameRoom = ${frameRoom.toString()};
-          const walkBack = ${walkBack.toString()};
           const shots = ${JSON.stringify(shots)};
           const grid = (v) => Math.round(v / ${ART_PIXEL}) * ${ART_PIXEL};
           const root = document.currentScript.closest(".ship");
@@ -220,23 +219,21 @@ const shots = Object.fromEntries(
           try { note = JSON.parse(sessionStorage.getItem("ship:back") ?? "null"); } catch {}
           const shot = note && shots[note.id];
           if (!shot || shot.path !== "/" + location.hash) return;
-          const { scale, tx, ty } = frameRoom(shot, innerWidth, innerHeight);
+          const { scale, tx, ty, fadeTop, fadeBottom } = frameRoom(shot, innerWidth, innerHeight, 1);
           const set = (sel, t) => { const el = root.querySelector(sel); if (el) el.style.transform = t; };
           set(".ship-world", "translate3d(" + tx + "px, " + ty + "px, 0) scale(" + scale + ")");
           set(".ship-pod", shot.pod);
           set(".ship-pod-glass", shot.pod);
+          // Back in the pod, as the room page left them.
           const me = root.querySelector(".ship-me");
-          me.dataset.out = "true";
-          // Keep walking on the same clock until the lift script takes over.
-          const place = () => {
-            if (root.dataset.mounted) return;
-            const step = walkBack(shot.walk, (Date.now() - note.at) / 1000);
-            me.style.transform = "translate3d(" + grid(step.x - ${SPRITES.walk.width / 2}) + "px, " + grid(step.feet - ${SPRITES.walk.height}) + "px, 0) scaleX(-1)";
-            me.dataset.pose = step.t < 1 ? "walk" : "idle";
-            if (step.t < 1) requestAnimationFrame(place);
-          };
-          place();
-          root.querySelector(".ship-pod-glass").style.opacity = "0";
+          me.style.transform = shot.me;
+          me.dataset.out = "false";
+          root.querySelector(".ship-pod-glass").style.opacity = "1";
+          // The vignette exactly as the room page drew it, from the first paint.
+          root.style.setProperty("--fade-top", fadeTop + "px");
+          root.style.setProperty("--fade-bottom", fadeBottom + "px");
+          root.style.setProperty("--intro", "1");
+          root.style.setProperty("--below-fade", "1");
           root.dataset.shot = "true";
           root.dataset.ready = "true";
         })();`}

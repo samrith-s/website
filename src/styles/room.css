@@ -89,18 +89,15 @@
 @media (prefers-reduced-motion: reduce) {
   .room-fade,
   .room-title,
-  .room-list {
-    animation: none;
-  }
-
+  .room-list,
   .room-leaving * {
     animation: none;
   }
 }
 
-/* The lift's sky, fixed behind the whole page. */
+/* The lift's sky, behind the room only (the hero is one screen tall, as the sky is). */
 .room-sky {
-  position: fixed;
+  position: absolute;
 }
 
 .room-site main {
@@ -162,6 +159,13 @@
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+
+/* Over the lift tube in the picture: a way back, like the button. */
+.room-lift {
+  position: absolute;
+  z-index: 3;
+  cursor: pointer;
 }
 
 .room-world .ship-rocket {

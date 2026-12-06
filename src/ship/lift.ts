@@ -8,14 +8,7 @@ import {
   SPRITES,
   TUBE_FRONT,
 } from "./floors";
-import {
-  frameRoom,
-  ROOMS,
-  shotFor,
-  WALK_BACK_SPEED,
-  walkBack,
-  walkBackFor,
-} from "./rooms";
+import { frameRoom, ROOMS, shotFor } from "./rooms";
 
 /**
  * The lift.
@@ -35,6 +28,8 @@ type CharacterState = "inPod" | "exiting" | "out" | "boarding";
 const LAST = FLOORS.length - 1;
 /** Pixels per second, in rocket-image space. */
 const WALK_OUT_SPEED = 150;
+/** Back to the lift when the visitor scrolls away mid-room: a quick trot. */
+const WALK_BACK_SPEED = 260;
 /** Length of the opening fly-in from the whole rocket to the first floor. */
 const INTRO_SECONDS = 1.8;
 /** Fade-in when the opening shot is skipped (see .ship[data-quick] in CSS). */
@@ -574,28 +569,14 @@ export function mountLift(root: HTMLElement) {
   target = startAt;
   roomIndex = startAt;
   meFeet = podFeet(startAt);
-  // Back from a room page. The room page's back link leaves a note of when
-  // the character started walking back to the lift; the inline script in
-  // ShipPage has already framed the room's close-up and placed them from it.
-  // Carry the same walk on from the same clock while the camera pulls out.
+  // Back from a room page: it has already walked the character into the pod
+  // and pulled the camera out to this floor's view, and the inline script in
+  // ShipPage drew that exact frame. Nothing moves; the lift UI fades back in.
   const note = readBackNote();
   sessionStorage.removeItem("ship:back");
   let returning =
     note?.id === FLOORS[startAt].id && Boolean(FLOORS[startAt].href);
-  if (returning && note) {
-    shotLevel = startAt;
-    shot = 1;
-    shotTarget = 1;
-    const walk = walkBackFor(startAt);
-    const { t, duration } = walkBack(walk, (Date.now() - note.at) / 1000);
-    state = t >= 1 ? "inPod" : "boarding";
-    walkFrom = walk.from;
-    walkTo = walk.to;
-    walkDuration = duration;
-    walkT = t;
-    meX = lerp(walk.from, walk.to, t);
-    meFeet = t >= 1 ? podFeet(startAt) : roomFeet(startAt);
-  }
+
   // Give the first scroll a beat to land before the character steps out.
   lastScrollAt = performance.now() + 450;
 
@@ -636,10 +617,10 @@ export function mountLift(root: HTMLElement) {
     live = true;
     lastScrollAt = performance.now();
     root.dataset.intro = "done";
-    if (returning && state === "out") {
+    if (returning) {
       returning = false;
-      state = "boarding";
-      startWalk(ROCKET.tubeX, WALK_BACK_SPEED);
+      // The floor panel and card fade back in.
+      delete root.dataset.shot;
     }
   }
 
@@ -663,16 +644,11 @@ export function mountLift(root: HTMLElement) {
     root.dataset.loaded = "true";
     if (quickStart) {
       root.dataset.ready = "true";
-      // Opened on the room's close-up: glide back out, hold a beat (the
-      // mirror of going in), then walk to the lift.
-      if (returning && shotLevel !== null) {
-        await moveShot(shotLevel, 0);
+      if (!returning) {
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, reduceMotion.matches ? 0 : QUICK_FADE_MS);
+        });
       }
-      // (Coming back, they're already walking: no beat.)
-      const hold = returning ? 0 : QUICK_FADE_MS;
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, reduceMotion.matches ? 0 : hold);
-      });
       landed();
     }
   };
