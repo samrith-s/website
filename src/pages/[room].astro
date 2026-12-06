@@ -1,0 +1,301 @@
+---
+import { getCollection } from "astro:content";
+import BaseHead from "@/components/BaseHead.astro";
+import Logo from "@/components/Logo.astro";
+import { SITE_TITLE } from "@/consts";
+import { ART_PIXEL, FLOORS, ROCKET, SPRITES, TUBE_FRONT } from "@/ship/floors";
+import type { Floor } from "@/ship/floors";
+import Fx from "@/ship/Fx.astro";
+import { startSky } from "@/ship/sky";
+import { frameRoom, ROOMS, shotFor, walkBack, walkBackFor } from "@/ship/rooms";
+import type { RoomItem } from "@/ship/rooms";
+import { isPublishedPost } from "@/utils/posts";
+import "@/styles/ship.css";
+import "@/styles/room.css";
+
+export function getStaticPaths() {
+  return FLOORS.filter((floor) => floor.href && ROOMS[floor.id]).map((floor) => ({
+    params: { room: (floor.href ?? "").replaceAll("/", "") },
+    props: { floor },
+  }));
+}
+
+type Props = { floor: Floor };
+const { floor } = Astro.props;
+const room = ROOMS[floor.id];
+const level = FLOORS.indexOf(floor);
+const shot = shotFor(level);
+// Only this floor and its neighbours can be on screen.
+const view = {
+  x: 0,
+  y: FLOORS[Math.min(level + 1, FLOORS.length - 1)].top,
+  width: ROCKET.width,
+  height: FLOORS[Math.max(level - 1, 0)].bottom - FLOORS[Math.min(level + 1, FLOORS.length - 1)].top,
+};
+
+// The lift as it stands when the camera arrives: pod parked, me in the room.
+const onGrid = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
+const podAt = `translate3d(${onGrid(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${onGrid(floor.dock - SPRITES.pod.height)}px, 0)`;
+const feet = floor.bottom - (floor.bottom - floor.top) * 0.03;
+const meAt = `translate3d(${onGrid(floor.standX - SPRITES.walk.width / 2)}px, ${onGrid(feet - SPRITES.walk.height)}px, 0)`;
+
+// The library's shelf is the essays themselves.
+let items: readonly RoomItem[] = room.items;
+if (floor.id === "library") {
+  const month = new Intl.DateTimeFormat("en", { month: "short", year: "numeric" });
+  const published = await getCollection("blog", isPublishedPost);
+  const posts = published.toSorted(
+    (a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime(),
+  );
+  items = posts.map((post, i) => ({
+    name: post.data.title,
+    detail: post.data.description,
+    tag: month.format(post.data.pubDate),
+    href: `/blog/${post.id}/`,
+    live: i === 0,
+  }));
+}
+
+const px = (n: number) => `${n}px`;
+const isExternal = (href: string) => /^https?:/.test(href);
+const fonts =
+  "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap";
+---
+
+<!doctype html>
+<html lang="en" class="dark ship-site room-site">
+  <head>
+    <BaseHead title={`${room.title} · ${SITE_TITLE}`} description={room.intro} colorScheme="dark" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href={fonts} rel="stylesheet" />
+  </head>
+  <body>
+    <!-- The same sky as the lift, behind everything, so it carries straight across. -->
+    <canvas class="ship-stars room-sky" aria-hidden="true"></canvas>
+    <script is:inline set:html={`(${startSky.toString()})(document.currentScript.previousElementSibling);`} />
+    <header class="room-header">
+      <a class="ship-name" href="/">
+        <Logo />
+        <span>{SITE_TITLE}</span>
+      </a>
+      <a class="room-back" href={floor.path} data-floor={floor.id}>
+        <span aria-hidden="true">←</span> Back to the lift
+      </a>
+    </header>
+
+    <main>
+      <section class="room-hero">
+        <!-- The same rocket, room art and animations as the lift, framed on this room. -->
+        <div class="room-world" style={{ width: px(ROCKET.width), height: px(ROCKET.height) }} aria-hidden="true">
+          <img class="ship-rocket" src={ROCKET.src} alt="" width={ROCKET.width} height={ROCKET.height} draggable="false" />
+          {
+            floor.art && (
+              <img
+                class="ship-room-art"
+                src={floor.art.src}
+                alt=""
+                style={{
+                  left: px(floor.art.x),
+                  top: px(floor.art.y),
+                  width: px(floor.art.width),
+                  height: px(floor.art.height),
+                }}
+              />
+            )
+          }
+          <Fx view={view} />
+          <div
+            class="ship-pod"
+            style={{
+              width: px(SPRITES.pod.width),
+              height: px(SPRITES.pod.height),
+              backgroundImage: `url(${SPRITES.pod.src})`,
+              transform: podAt,
+            }}
+          ></div>
+          <div
+            class="ship-me"
+            data-pose="idle"
+            data-out="true"
+            data-walk={JSON.stringify(walkBackFor(level))}
+            style={{
+              width: px(SPRITES.walk.width),
+              height: px(SPRITES.walk.height),
+              transform: meAt,
+              "--walk-frames": SPRITES.walk.frames,
+            }}
+          >
+            <span
+              class="ship-me-idle"
+              style={{
+                width: px(SPRITES.idle.width),
+                height: px(SPRITES.idle.height),
+                backgroundImage: `url(${SPRITES.idle.src})`,
+              }}
+            />
+            <span
+              class="ship-me-walk"
+              style={{
+                width: px(SPRITES.walk.width),
+                height: px(SPRITES.walk.height),
+                backgroundImage: `url(${SPRITES.walk.src})`,
+              }}
+            />
+          </div>
+          <div
+            class="ship-tube-front"
+            style={{
+              left: px(TUBE_FRONT.x),
+              top: px(TUBE_FRONT.y),
+              width: px(TUBE_FRONT.width),
+              height: px(TUBE_FRONT.height),
+              backgroundImage: `url(${TUBE_FRONT.src})`,
+            }}
+          ></div>
+        </div>
+        <div class="ship-fade room-vignette-top" aria-hidden="true"></div>
+        <div class="ship-fade room-vignette-bottom" aria-hidden="true"></div>
+        <div class="room-fade" aria-hidden="true"></div>
+
+        <div class="room-title">
+          <p class="room-floor">
+            <span>Floor {floor.level}</span>
+            <span>{floor.name}</span>
+          </p>
+          <h1>{room.title}</h1>
+          <p class="room-intro">{room.intro}</p>
+        </div>
+      </section>
+
+      <script
+        is:inline
+        set:html={`(() => {
+          const frameRoom = ${frameRoom.toString()};
+          const shot = ${JSON.stringify(shot)};
+          const hero = document.querySelector(".room-hero");
+          const world = hero.querySelector(".room-world");
+          const frame = () => {
+            const { scale, tx, ty, fadeTop, fadeBottom } = frameRoom(shot, innerWidth, innerHeight);
+            hero.style.height = innerHeight + "px";
+            hero.style.setProperty("--fade-top", fadeTop + "px");
+            hero.style.setProperty("--fade-bottom", fadeBottom + "px");
+            world.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + scale + ")";
+          };
+          frame();
+          addEventListener("resize", frame);
+        })();`}
+      />
+
+      <section class="room-list" aria-labelledby="room-list-label">
+        <p class="room-list-head">
+          <span id="room-list-label">{room.listLabel}</span>
+          <span>{String(items.length).padStart(2, "0")}</span>
+        </p>
+        <ul>
+          {
+            items.map((item) => {
+              const body = (
+                <>
+                  <span class="room-dot" aria-hidden="true" />
+                  <span class="room-item-text">
+                    <span class="room-item-name">{item.name}</span>
+                    <span class="room-item-detail">{item.detail}</span>
+                  </span>
+                  <span class="room-item-tag">{item.tag}</span>
+                  <span class="room-item-arrow" aria-hidden="true">
+                    {item.href ? (isExternal(item.href) ? "↗" : "→") : ""}
+                  </span>
+                </>
+              );
+              return (
+                <li class="room-item" data-live={item.live ? "true" : undefined}>
+                  {item.href ? (
+                    <a
+                      href={item.href}
+                      {...(isExternal(item.href) ? { target: "_blank", rel: "noopener" } : {})}
+                    >
+                      {body}
+                    </a>
+                  ) : (
+                    <div>{body}</div>
+                  )}
+                </li>
+              );
+            })
+          }
+        </ul>
+      </section>
+    </main>
+
+    <script>
+      import { ART_PIXEL, SPRITES } from "@/ship/floors";
+      import { walkBack } from "@/ship/rooms";
+
+      // Back to the lift: the room's words fade, then the lift opens on this
+      // exact shot and pulls back out (see "Room shot" in lift.ts).
+      const LEAVE_MS = 560;
+      const html = document.documentElement;
+      const still = matchMedia("(prefers-reduced-motion: reduce)");
+      const back = document.querySelector<HTMLAnchorElement>(".room-back");
+      const me = document.querySelector<HTMLElement>(".ship-me");
+      const grid = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
+      const standing = me?.style.transform ?? "";
+      let walking = false;
+      function walk(at: number) {
+        if (!me?.dataset.walk || still.matches) {return;}
+        const path = JSON.parse(me.dataset.walk);
+        me.dataset.pose = "walk";
+        walking = true;
+        const tick = () => {
+          if (!walking) {return;}
+          const step = walkBack(path, (Date.now() - at) / 1000);
+          me.style.transform = `translate3d(${grid(step.x - SPRITES.walk.width / 2)}px, ${grid(step.feet - SPRITES.walk.height)}px, 0) scaleX(-1)`;
+          if (step.t < 1) {
+            requestAnimationFrame(tick);
+          } else {
+            me.dataset.pose = "idle";
+          }
+        };
+        tick();
+      }
+      back?.addEventListener("click", (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        event.preventDefault();
+        // Start walking back to the lift right away; the lift carries the
+        // walk on from the same clock.
+        const at = Date.now();
+        sessionStorage.setItem("ship:back", JSON.stringify({ id: back.dataset.floor, at }));
+        walk(at);
+        const leave = () => {
+          html.classList.add("room-leaving");
+          window.setTimeout(() => {
+            window.location.href = back.href;
+          }, still.matches ? 0 : LEAVE_MS);
+        };
+        // Down in the list? Glide back up to the room first, so the lift
+        // picks up from the shot that's on screen.
+        if (window.scrollY < 2 || still.matches) {
+          leave();
+          return;
+        }
+        window.addEventListener("scrollend", leave, { once: true });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      // Restored from the back/forward cache: show the room again.
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+          html.classList.remove("room-leaving");
+          // Back in the room: standing where they were when the page opened.
+          walking = false;
+          if (me) {
+            me.style.transform = standing;
+            me.dataset.pose = "idle";
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

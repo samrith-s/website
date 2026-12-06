@@ -1,0 +1,683 @@
+import {
+  ART_PIXEL,
+  averageFloorHeight as floorHeight,
+  FLAMES,
+  FLOORS,
+  MAX_SCALE,
+  ROCKET,
+  SPRITES,
+  TUBE_FRONT,
+} from "./floors";
+import {
+  frameRoom,
+  ROOMS,
+  shotFor,
+  WALK_BACK_SPEED,
+  walkBack,
+  walkBackFor,
+} from "./rooms";
+
+/**
+ * The lift.
+ *
+ * Scroll position picks a floor; the pod rides the tube toward it and the
+ * camera trails the pod. When the pod settles, the character walks out to the
+ * middle of the room. If the visitor scrolls while the character is out, they
+ * walk back into the pod before the lift moves again.
+ *
+ * Everything is positioned in rocket-image pixels inside `.ship-world`, which
+ * is then scaled and translated as a whole, so sprites stay locked to the art
+ * at any viewport size.
+ */
+
+type CharacterState = "inPod" | "exiting" | "out" | "boarding";
+
+const LAST = FLOORS.length - 1;
+/** Pixels per second, in rocket-image space. */
+const WALK_OUT_SPEED = 150;
+/** Length of the opening fly-in from the whole rocket to the first floor. */
+const INTRO_SECONDS = 1.8;
+/** Fade-in when the opening shot is skipped (see .ship[data-quick] in CSS). */
+const QUICK_FADE_MS = 320;
+/** The camera move between the lift view and a room page's close-up, either way. */
+const ROOM_SHOT_SECONDS = 1.05;
+/** Load and decode an image up front; a failed one just loads lazily later. */
+async function decode(src: string) {
+  const img = new Image();
+  img.src = src;
+  try {
+    await img.decode();
+  } catch {
+    // Ignore: the page still works, the image just appears when it arrives.
+  }
+}
+
+const onGrid = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
+/** How long scrolling must be still before the lift counts as arrived. */
+const SETTLE_MS = 160;
+
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.min(hi, Math.max(lo, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Frame-rate independent smoothing factor. */
+const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
+/** Interpolate a per-floor value at a fractional level. */
+function along(level: number, pick: (i: number) => number) {
+  const l = clamp(level, 0, LAST);
+  const i = Math.floor(l);
+  if (i >= LAST) {
+    return pick(LAST);
+  }
+  return lerp(pick(i), pick(i + 1), l - i);
+}
+
+const floorCentre = (level: number) =>
+  along(level, (i) => (FLOORS[i].top + FLOORS[i].bottom) / 2);
+const averageFloorHeight = floorHeight(FLOORS);
+
+/** Where feet rest when the character stands inside the pod. */
+const dockLine = (level: number) => along(level, (i) => FLOORS[i].dock);
+const podFeet = (level: number) => dockLine(level) - SPRITES.pod.floorInset;
+/** Where feet rest on a room's floor, a little behind the front edge. */
+const roomFeet = (i: number) =>
+  FLOORS[i].bottom - (FLOORS[i].bottom - FLOORS[i].top) * 0.03;
+
+/** The room page's note: which room, and when the walk back began. */
+function readBackNote(): { id: string; at: number } | null {
+  try {
+    const note = JSON.parse(sessionStorage.getItem("ship:back") ?? "null");
+    return note && typeof note.id === "string" && typeof note.at === "number"
+      ? note
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function mountLift(root: HTMLElement) {
+  const worldEl = root.querySelector<HTMLElement>(".ship-world");
+  const podEl = root.querySelector<HTMLElement>(".ship-pod");
+  const meEl = root.querySelector<HTMLElement>(".ship-me");
+  const glassEl = root.querySelector<HTMLElement>(".ship-pod-glass");
+  const panelLevel = root.querySelector<HTMLElement>("[data-panel-level]");
+  const panelName = root.querySelector<HTMLElement>("[data-panel-name]");
+  const cardEl = root.querySelector<HTMLElement>(".ship-card");
+  const cardBlurb = root.querySelector<HTMLElement>("[data-card-blurb]");
+  const cardLink = root.querySelector<HTMLAnchorElement>("[data-card-link]");
+  const cardHint = root.querySelector<HTMLElement>("[data-card-hint]");
+  const stops = [...root.querySelectorAll<HTMLElement>(".ship-stop")];
+  if (
+    !worldEl ||
+    !podEl ||
+    !meEl ||
+    !glassEl ||
+    !cardEl ||
+    stops.length !== FLOORS.length
+  ) {
+    return;
+  }
+  // Re-bound so the functions below see them as found.
+  const world: HTMLElement = worldEl;
+  const pod: HTMLElement = podEl;
+  const me: HTMLElement = meEl;
+  const glass: HTMLElement = glassEl;
+  const card: HTMLElement = cardEl;
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // From here on this script draws every frame (see the inline script in ShipPage).
+  root.dataset.mounted = "true";
+
+  // ── Layout ────────────────────────────────────────────────────────────
+  let vw = 0;
+  let vh = 0;
+  /** Zoom while visiting rooms, and the wider shot at the airlock. */
+  let roomScale = 1;
+  let airlockScale = 1;
+  let focusY = 0.52;
+
+  function measure() {
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+    // One floor fills about half the screen, but the rooms and the lift tube
+    // never run off the sides on narrow screens, and the art is never blown
+    // up past MAX_SCALE: bigger screens see more rocket, not bigger pixels.
+    const fitWidth = (vw * 0.96) / ROCKET.focusWidth;
+    roomScale = Math.min((vh * 0.5) / averageFloorHeight, fitWidth, MAX_SCALE);
+    // The first screen pulls back far enough to show the thrusters burning.
+    const airlockSpan = ROCKET.flamesBottom - FLOORS[0].top;
+    airlockScale = Math.min(roomScale, (vh * 0.78) / airlockSpan);
+    focusY = vw < 700 ? 0.5 : 0.52;
+  }
+
+  /** Zoom and the image row centred on screen, for a camera level. */
+  function camera(level: number) {
+    const t = smoothstep(clamp(level, 0, 1));
+    const scale = lerp(airlockScale, roomScale, t);
+    const airlockFocus = (FLOORS[0].top + ROCKET.flamesBottom) / 2 + 30;
+    const focus = lerp(airlockFocus, floorCentre(level), t);
+    // Opening shot: the whole rocket, flames included, while assets load.
+    if (intro < 1) {
+      const top = 150;
+      const span = ROCKET.flamesBottom - top;
+      const wide = Math.min((vh * 0.86) / span, (vw * 0.9) / ROCKET.width);
+      const k = intro < 0.5 ? 4 * intro ** 3 : 1 - (-2 * intro + 2) ** 3 / 2;
+      return {
+        // Zoom in log space so the fly-in feels even, not a lurch at the end.
+        scale: Math.exp(lerp(Math.log(wide), Math.log(scale), k)),
+        focus: lerp(top + span / 2, focus, k),
+        focusY: lerp(0.5, focusY, k),
+      };
+    }
+    return { scale, focus, focusY };
+  }
+
+  // ── Scroll → target level ─────────────────────────────────────────────
+  // Stops run top (bridge) to bottom (airlock); level 0 is the bottom.
+  function scrollLevel() {
+    const max = document.documentElement.scrollHeight - vh;
+    if (max <= 0) {
+      return 0;
+    }
+    return clamp(((max - window.scrollY) / max) * LAST, 0, LAST);
+  }
+
+  function stopFor(level: number) {
+    return stops[LAST - level];
+  }
+
+  function goTo(level: number) {
+    stopFor(level).scrollIntoView({
+      behavior: reduceMotion.matches ? "auto" : "smooth",
+      block: "start",
+    });
+  }
+
+  // ── State ─────────────────────────────────────────────────────────────
+  let target = 0;
+  let podLevel = 0;
+  let camLevel = 0;
+  let lastScrollAt = 0;
+  /** 0 = whole rocket in view (loading), 1 = flown in to the floor. */
+  let intro = 0;
+  /** True once the ship is on screen at its floor and takes input. */
+  let live = false;
+  let loaded = false;
+  let state: CharacterState = "inPod";
+  /** Floor the character is on (or last stepped out on). */
+  let roomIndex = 0;
+  let meX: number = ROCKET.tubeX;
+  let meFeet = podFeet(0);
+  let walkFrom = 0;
+  let walkTo = 0;
+  let walkT = 0;
+  let walkDuration = 0;
+  let shownFloor = -1;
+  let cardFloor = -1;
+  /** Floor the lift is parked at, or null while it's moving. */
+  let arrived: number | null = null;
+  /** Room page to open once the character reaches the middle of the room. */
+  let pendingHref: string | null = null;
+
+  function startWalk(toX: number, speed: number) {
+    walkFrom = meX;
+    walkTo = toX;
+    walkT = 0;
+    walkDuration = Math.max(0.25, Math.abs(toX - meX) / speed);
+  }
+
+  // ── Room shot ─────────────────────────────────────────────────────────
+  // Going into a room, the camera glides in until it frames the room exactly
+  // as the room page does, so the page change is invisible. Coming back, the
+  // lift opens on that same close-up and glides back out.
+  let shotLevel: number | null = null;
+  let shot = 0;
+  let shotTarget = 0;
+  let shotDone: (() => void) | null = null;
+  let shotSeconds = ROOM_SHOT_SECONDS;
+  /** The camera move into a room, under way while the character walks in. */
+  let shotIn: Promise<void> | null = null;
+
+  /** The room page's framing of a floor (see `frameRoom`). */
+  function roomShot(level: number) {
+    return ROOMS[FLOORS[level].id] ? frameRoom(shotFor(level), vw, vh) : null;
+  }
+
+  /** Run the room shot to `to` (1 = room close-up, 0 = lift); resolves when there. */
+  function moveShot(level: number, to: number, seconds = ROOM_SHOT_SECONDS) {
+    shotSeconds = seconds;
+    shotLevel = level;
+    shotTarget = to;
+    root.dataset.shot = "true";
+    return new Promise<void>((resolve) => {
+      shotDone = resolve;
+    });
+  }
+
+  /** The visitor asked to go into the room the lift is parked at. */
+  function stepOut() {
+    if (state !== "inPod" || arrived === null) {
+      return false;
+    }
+    const floor = FLOORS[arrived];
+    if (!floor.href) {
+      return false;
+    }
+    pendingHref = floor.href;
+    state = "exiting";
+    startWalk(floor.standX, WALK_OUT_SPEED);
+    // The camera moves in as they step out: one motion, not two.
+    if (!reduceMotion.matches && roomShot(arrived)) {
+      // Arriving together with the walk (walkDuration was set just above).
+      shotIn = moveShot(arrived, 1, Math.max(ROOM_SHOT_SECONDS, walkDuration));
+    }
+    return true;
+  }
+
+  /** Reached the middle of the room: a beat, then the camera moves in. */
+  function enterRoom() {
+    const href = pendingHref;
+    pendingHref = null;
+    if (!href) {
+      return;
+    }
+    // Arrived in the middle of the room: go once the camera has too.
+    const zooming = shotIn;
+    const go = async () => {
+      await zooming;
+      // Only if they're still standing there (no scroll in between).
+      if (state === "out" && shotIn === zooming) {
+        window.location.href = href;
+      }
+    };
+    void go();
+  }
+
+  /** Let modified clicks (new tab, etc.) behave like normal links. */
+  const isPlainClick = (event: MouseEvent) =>
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey;
+
+  function setPanel(i: number) {
+    if (i === shownFloor) {
+      return;
+    }
+    shownFloor = i;
+    if (panelLevel) {
+      panelLevel.textContent = FLOORS[i].level;
+    }
+    if (panelName) {
+      panelName.textContent = FLOORS[i].name;
+    }
+  }
+
+  function setCard(i: number | null) {
+    const next = i ?? -1;
+    if (next === cardFloor) {
+      return;
+    }
+    cardFloor = next;
+    if (i === null) {
+      card.dataset.visible = "false";
+      return;
+    }
+    const floor = FLOORS[i];
+    if (cardBlurb) {
+      cardBlurb.textContent = floor.blurb;
+    }
+    if (cardLink) {
+      cardLink.hidden = !floor.href;
+      if (floor.href) {
+        cardLink.href = floor.href;
+        cardLink.setAttribute("aria-label", `Step inside the ${floor.name}`);
+      }
+    }
+    if (cardHint) {
+      cardHint.hidden = Boolean(floor.href);
+    }
+    card.dataset.visible = "true";
+  }
+
+  // ── Frame ─────────────────────────────────────────────────────────────
+  let last = performance.now();
+  let raf = 0;
+
+  function frame(now: number) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const instant = reduceMotion.matches;
+
+    // Until the ship has landed on screen, the lift holds at its floor and
+    // ignores the scroll (which may still be settling).
+    target = live ? scrollLevel() : podLevel;
+    const settledFloor = Math.round(target);
+    const wantsToMove = Math.abs(target - roomIndex) > 0.02;
+    const scrollIdle = now - lastScrollAt > SETTLE_MS;
+
+    // Character first: the lift only moves with its passenger aboard.
+    if ((state === "out" || state === "exiting") && wantsToMove) {
+      pendingHref = null;
+      if (shotLevel !== null && shotTarget === 1) {
+        shotIn = null;
+        void moveShot(shotLevel, 0);
+      }
+      state = "boarding";
+      startWalk(ROCKET.tubeX, WALK_BACK_SPEED);
+    }
+
+    if (state === "exiting" || state === "boarding") {
+      walkT = instant ? 1 : walkT + dt / walkDuration;
+      const t = clamp(walkT, 0, 1);
+      meX = lerp(walkFrom, walkTo, t);
+      // Step down out of the pod over the first quarter, up into it over the last.
+      const room = roomFeet(roomIndex);
+      const inPod = podFeet(roomIndex);
+      meFeet =
+        state === "exiting"
+          ? lerp(inPod, room, smoothstep(clamp(t / 0.25, 0, 1)))
+          : lerp(room, inPod, smoothstep(clamp((t - 0.75) / 0.25, 0, 1)));
+      if (walkT >= 1) {
+        state = state === "exiting" ? "out" : "inPod";
+        if (state === "out") {
+          enterRoom();
+        }
+      }
+    }
+
+    if (state === "inPod") {
+      podLevel = instant ? target : lerp(podLevel, target, ease(3.6, dt));
+      meX = ROCKET.tubeX;
+      meFeet = podFeet(podLevel);
+
+      // Scrolling only rides the lift; the passenger stays aboard until the
+      // visitor asks to step inside.
+      const settled =
+        scrollIdle &&
+        Math.abs(target - settledFloor) < 0.01 &&
+        Math.abs(podLevel - settledFloor) < 0.006;
+      if (settled && settledFloor !== roomIndex) {
+        // Keep the address bar on the floor the lift is parked at.
+        const { path } = FLOORS[settledFloor];
+        if (window.location.pathname + window.location.hash !== path) {
+          history.replaceState(null, "", path);
+        }
+      }
+      if (settled) {
+        podLevel = settledFloor;
+        roomIndex = settledFloor;
+      }
+      arrived = settled ? settledFloor : null;
+    }
+
+    // The camera trails the pod just enough to feel the ride, never enough to
+    // lose it off screen.
+    camLevel = instant ? podLevel : lerp(camLevel, podLevel, ease(9, dt));
+    camLevel = clamp(camLevel, podLevel - 0.35, podLevel + 0.35);
+
+    // ── Render ──
+    // Whole screen pixels for the camera, whole art pixels for the sprites,
+    // so nothing ever sits between two pixels and smears.
+    if (loaded && intro < 1) {
+      intro = instant ? 1 : Math.min(1, intro + dt / INTRO_SECONDS);
+      if (intro >= 1) {
+        landed();
+      }
+    }
+    const cam = camera(camLevel);
+    let { scale } = cam;
+    let tx = vw / 2 - ROCKET.bodyCenterX * scale;
+    let ty = vh * cam.focusY - cam.focus * scale;
+
+    // Blend toward a room page's close-up (see "Room shot").
+    if (shotLevel !== null) {
+      const step = instant ? 1 : dt / shotSeconds;
+      shot =
+        shotTarget > shot
+          ? Math.min(shotTarget, shot + step)
+          : Math.max(shotTarget, shot - step);
+      const close = roomShot(shotLevel);
+      if (close) {
+        // Ease in and out, zooming in log space so the speed feels even.
+        const k = shot * shot * shot * (shot * (shot * 6 - 15) + 10);
+        const s0 = scale;
+        scale = Math.exp(lerp(Math.log(s0), Math.log(close.scale), k));
+        // Zoom about the camera's own focus point, so it reads as one push in.
+        const px = vw / 2;
+        const py = vh * focusY;
+        const cx = lerp((px - tx) / s0, (px - close.tx) / close.scale, k);
+        const cy = lerp((py - ty) / s0, (py - close.ty) / close.scale, k);
+        tx = px - cx * scale;
+        ty = py - cy * scale;
+      }
+      if (shot === shotTarget) {
+        if (shot === 0) {
+          shotLevel = null;
+          delete root.dataset.shot;
+        }
+        shotDone?.();
+        shotDone = null;
+      }
+    }
+    world.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0) scale(${scale})`;
+
+    const podY = onGrid(dockLine(podLevel) - SPRITES.pod.height);
+    const podTransform = `translate3d(${onGrid(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${podY}px, 0)`;
+    pod.style.transform = podTransform;
+    glass.style.transform = podTransform;
+
+    const walking = state === "exiting" || state === "boarding";
+    const sprite = SPRITES.walk; // the container is sized to the walk frame
+    me.dataset.pose = walking ? "walk" : "idle";
+    me.dataset.out = state === "inPod" ? "false" : "true";
+    // The walk sheet faces left; mirror it when heading back to the lift.
+    const flip = walking && walkTo > walkFrom ? -1 : 1;
+    me.style.transform = `translate3d(${onGrid(meX - sprite.width / 2)}px, ${onGrid(meFeet - sprite.height)}px, 0) scaleX(${flip})`;
+    // Glass sits over the character only while they are inside the pod.
+    glass.style.opacity = state === "inPod" ? "1" : "0";
+
+    setPanel(Math.round(podLevel));
+    setCard(state === "inPod" && live ? arrived : null);
+
+    // Floors above and below fade into space, framed around the floor in
+    // view. The bottom fade only exists once the lift has left the airlock,
+    // so the thrusters stay sharp on the first screen.
+    const roomTop = ty + along(camLevel, (i) => FLOORS[i].top) * scale;
+    const roomBottom = ty + along(camLevel, (i) => FLOORS[i].bottom) * scale;
+    root.style.setProperty("--fade-top", `${Math.max(110, roomTop + 24)}px`);
+    root.style.setProperty(
+      "--fade-bottom",
+      `${Math.max(110, vh - roomBottom + 24)}px`
+    );
+    root.style.setProperty(
+      "--below-fade",
+      String(clamp(camLevel, 0, 1) * intro)
+    );
+    root.style.setProperty("--intro", String(intro));
+
+    raf = requestAnimationFrame(frame);
+  }
+
+  // ── Wiring ────────────────────────────────────────────────────────────
+  measure();
+  window.addEventListener("resize", measure);
+  window.addEventListener(
+    "scroll",
+    () => {
+      lastScrollAt = performance.now();
+    },
+    { passive: true }
+  );
+
+  cardLink?.addEventListener("click", (event) => {
+    if (!isPlainClick(event)) {
+      return;
+    }
+    if (stepOut()) {
+      event.preventDefault();
+    }
+  });
+
+  for (const button of root.querySelectorAll<HTMLElement>("[data-floor]")) {
+    button.addEventListener("click", (event) => {
+      if (!isPlainClick(event)) {
+        return;
+      }
+      event.preventDefault();
+      const i = Number(button.dataset.floor);
+      // Clicking the room the lift is parked at steps inside; any other room
+      // calls the lift there.
+      if (i === arrived) {
+        stepOut();
+      } else {
+        goTo(i);
+      }
+    });
+  }
+
+  // Coming back via the browser's back button restores this page as it was
+  // left, with the character standing in the room: send them back aboard.
+  window.addEventListener("hashchange", () => {
+    const level = FLOORS.findIndex(
+      (f) => f.path === `/${window.location.hash}`
+    );
+    if (level !== -1) {
+      stopFor(level).scrollIntoView({ block: "start" });
+    }
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) {
+      return;
+    }
+    delete root.dataset.shot;
+    shotLevel = null;
+    shot = 0;
+    if (state === "inPod") {
+      return;
+    }
+    state = "boarding";
+    startWalk(ROCKET.tubeX, WALK_BACK_SPEED);
+  });
+
+  // Start at the floor the anchor names ("/#essays"); no anchor is the airlock.
+  history.scrollRestoration = "manual";
+  const startAt = Math.max(
+    0,
+    FLOORS.findIndex((f) => f.path === `/${window.location.hash}`)
+  );
+  stopFor(startAt).scrollIntoView({ behavior: "instant", block: "start" });
+  podLevel = startAt;
+  camLevel = startAt;
+  target = startAt;
+  roomIndex = startAt;
+  meFeet = podFeet(startAt);
+  // Back from a room page. The room page's back link leaves a note of when
+  // the character started walking back to the lift; the inline script in
+  // ShipPage has already framed the room's close-up and placed them from it.
+  // Carry the same walk on from the same clock while the camera pulls out.
+  const note = readBackNote();
+  sessionStorage.removeItem("ship:back");
+  let returning =
+    note?.id === FLOORS[startAt].id && Boolean(FLOORS[startAt].href);
+  if (returning && note) {
+    shotLevel = startAt;
+    shot = 1;
+    shotTarget = 1;
+    const walk = walkBackFor(startAt);
+    const { t, duration } = walkBack(walk, (Date.now() - note.at) / 1000);
+    state = t >= 1 ? "inPod" : "boarding";
+    walkFrom = walk.from;
+    walkTo = walk.to;
+    walkDuration = duration;
+    walkT = t;
+    meX = lerp(walk.from, walk.to, t);
+    meFeet = t >= 1 ? podFeet(startAt) : roomFeet(startAt);
+  }
+  // Give the first scroll a beat to land before the character steps out.
+  lastScrollAt = performance.now() + 450;
+
+  // Show the rocket as soon as it's decoded, zoomed out; fly in once every
+  // sprite is decoded too, so nothing pops in or stutters on first use.
+  const rest = [
+    TUBE_FRONT.src,
+    FLAMES.src,
+    SPRITES.pod.src,
+    SPRITES.idle.src,
+    SPRITES.walk.src,
+    ...FLOORS.flatMap((f) => (f.art ? [f.art.src] : [])),
+  ];
+  // Coming back from a room, or every image already sits in the memory
+  // cache: skip the opening shot entirely and frame the floor from the very
+  // first paint, instead of flashing the wide view and snapping in.
+  const cached = [ROCKET.src, ...rest].every((src) => {
+    const img = new Image();
+    img.src = src;
+    return img.complete && img.naturalWidth > 0;
+  });
+  const quickStart = returning || cached;
+  if (quickStart) {
+    intro = 1;
+    root.dataset.quick = "true";
+  }
+
+  const sprites = Promise.all(rest.map(decode));
+  const showRocket = async () => {
+    await decode(ROCKET.src);
+    // A quick start waits and reveals everything at once, already framed.
+    if (!quickStart) {
+      root.dataset.ready = "true";
+    }
+  };
+  /** The camera is at the floor: the ship is live. */
+  function landed() {
+    live = true;
+    lastScrollAt = performance.now();
+    root.dataset.intro = "done";
+    if (returning && state === "out") {
+      returning = false;
+      state = "boarding";
+      startWalk(ROCKET.tubeX, WALK_BACK_SPEED);
+    }
+  }
+
+  /** Resolve once the page scroll sits on the start floor's stop. */
+  const settleScroll = async () => {
+    for (let tries = 0; tries < 30; tries += 1) {
+      stopFor(startAt).scrollIntoView({ behavior: "instant", block: "start" });
+      await new Promise(requestAnimationFrame);
+      if (Math.abs(scrollLevel() - startAt) < 0.01) {
+        return;
+      }
+    }
+  };
+  const flyIn = async () => {
+    await Promise.all([showRocket(), sprites, document.fonts?.ready]);
+    // Layout can shift while fonts and images land: re-pin the scroll so the
+    // lift is already at its floor when the camera arrives, not after.
+    await settleScroll();
+    lastScrollAt = performance.now();
+    loaded = true;
+    root.dataset.loaded = "true";
+    if (quickStart) {
+      root.dataset.ready = "true";
+      // Opened on the room's close-up: glide back out, hold a beat (the
+      // mirror of going in), then walk to the lift.
+      if (returning && shotLevel !== null) {
+        await moveShot(shotLevel, 0);
+      }
+      // (Coming back, they're already walking: no beat.)
+      const hold = returning ? 0 : QUICK_FADE_MS;
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, reduceMotion.matches ? 0 : hold);
+      });
+      landed();
+    }
+  };
+  void flyIn();
+  raf = requestAnimationFrame(frame);
+
+  return () => cancelAnimationFrame(raf);
+}

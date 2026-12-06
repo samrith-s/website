@@ -1,0 +1,883 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   The rocket. A fixed stage draws the ship; the page scroll underneath is
+   only a track of snap points that tells the lift which floor to go to.
+   ───────────────────────────────────────────────────────────────────────── */
+
+.ship-site {
+  --space: #000;
+  --hull: #f2efe8;
+  --hull-soft: #a8a49c;
+  --rivet: #4a4a4a;
+  --lamp: #ffb547;
+  /* Clean type over pixel art: Inter for words, Plex Mono for labels. */
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-label: "IBM Plex Mono", ui-monospace, monospace;
+
+  background: var(--space);
+  color-scheme: dark;
+  scroll-snap-type: y mandatory;
+  /* A quiet scrollbar: a thin hull-coloured thumb, no track. */
+  scrollbar-color: rgb(242 239 232 / 0.22) transparent;
+  scrollbar-width: thin;
+}
+
+.ship-site::-webkit-scrollbar {
+  width: 8px;
+  background: transparent;
+}
+
+.ship-site::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(242 239 232 / 0.22) padding-box;
+}
+
+.ship-site::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(242 239 232 / 0.4);
+}
+
+.ship-site body {
+  margin: 0;
+  background: var(--space);
+  color: var(--hull);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ship-site body::after {
+  content: none;
+}
+
+.ship {
+  position: relative;
+}
+
+/* ── Stage ─────────────────────────────────────────────────────────────── */
+
+.ship-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--space);
+}
+
+/* Pixel starfield streaming past; drawn by the lift script. */
+.ship-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Everything below lives in rocket-image pixels and is scaled as a whole. */
+.ship-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.ship[data-ready="true"] .ship-world {
+  opacity: 1;
+}
+
+/* Skipping the opening shot (back from a room): ease out of the room. */
+.ship[data-quick="true"] .ship-world {
+  transition-duration: 0.32s;
+}
+
+/* Moving between the lift and a room's close-up (the lift script drives the camera). */
+.ship[data-shot="true"] .ship-world {
+  transition: none;
+}
+
+.ship-panel,
+.ship-card {
+  transition: opacity 0.3s ease;
+}
+
+/*
+ * The room page has no floor panel or card: they fade as the camera arrives.
+ * The name stays put: the room page has it in exactly the same place. The vignette stays: it is sized from the camera every frame, so it
+ * grows and shrinks with the zoom, and the room page draws the same one.
+ */
+.ship[data-shot="true"] .ship-panel,
+.ship[data-shot="true"] .ship-card {
+  opacity: 0;
+}
+
+/*
+ * Page changes keep the last frame up until the next page has painted, then
+ * cut straight to it. Both pages draw the same shot at that instant (same
+ * camera, stars and walk clock), so a cut is invisible, whereas the default
+ * cross-fade blends two moving frames into a flash and a double image.
+ */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-old(root) {
+  display: none;
+}
+
+.ship[data-quick="true"] .ship-loading {
+  display: none;
+}
+
+.ship-rocket {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+/* Engine fire: a strip of hand-drawn pixel frames, stepped like a sprite. */
+.ship-flame {
+  position: absolute;
+  background-repeat: no-repeat;
+  background-size: calc(var(--flame-frames) * 100%) 100%;
+  image-rendering: pixelated;
+  animation: ship-burn 0.42s steps(var(--flame-frames)) infinite;
+  pointer-events: none;
+}
+
+.ship-flame + .ship-flame {
+  animation-delay: -0.21s;
+}
+
+@keyframes ship-burn {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: calc(-1px * var(--flame-w) * var(--flame-frames));
+  }
+}
+
+/* Hi-res redraws of rooms, feathered into the hull art around them. */
+.ship-room-art {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  mask-image:
+    linear-gradient(to right, transparent, #000 3%, #000 97%, transparent),
+    linear-gradient(to bottom, transparent, #000 5%, #000 95%, transparent);
+  mask-composite: intersect;
+}
+
+/* ── Micro animations ──────────────────────────────────────────────────── */
+
+.ship-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ship-fx > span {
+  position: absolute;
+  display: block;
+}
+
+/* Sprite sheets: plants bend back and forth through their frames. */
+.fx-sheet {
+  background-repeat: no-repeat;
+}
+
+.fx-plant {
+  animation: fx-plant var(--dur) steps(8, jump-none) var(--delay) infinite
+    alternate;
+}
+
+@keyframes fx-plant {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: calc(var(--w) * (1 - var(--frames)));
+  }
+}
+
+/* The dog breathes in over two frames, holds, and lets it out. */
+.fx-dog {
+  animation: fx-dog var(--dur) infinite;
+}
+
+@keyframes fx-dog {
+  0%,
+  100% {
+    background-position-x: 0;
+    animation-timing-function: step-end;
+  }
+  20% {
+    background-position-x: calc(var(--w) * -1);
+    animation-timing-function: step-end;
+  }
+  34% {
+    background-position-x: calc(var(--w) * -2);
+    animation-timing-function: step-end;
+  }
+  56% {
+    background-position-x: calc(var(--w) * -1);
+    animation-timing-function: step-end;
+  }
+  70% {
+    background-position-x: 0;
+    animation-timing-function: step-end;
+  }
+}
+
+/* Console lights: an "off" copy of exactly the light's pixels blinks on top. */
+.fx-light-off {
+  background-repeat: no-repeat;
+  opacity: 0;
+  animation: fx-light-off var(--dur) steps(1) var(--delay) infinite;
+}
+
+@keyframes fx-light-off {
+  0%,
+  55% {
+    opacity: 0;
+  }
+  56%,
+  74% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0;
+  }
+  86%,
+  92% {
+    opacity: 1;
+  }
+}
+
+/* Warm lamp light breathing and the odd flicker. */
+.fx-glow {
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--rgb) / 0.32),
+    rgb(var(--rgb) / 0) 100%
+  );
+  mix-blend-mode: screen;
+  animation: fx-glow var(--dur) steps(1) var(--delay) infinite;
+}
+
+@keyframes fx-glow {
+  0% {
+    opacity: 0.85;
+  }
+  30% {
+    opacity: 1;
+  }
+  52% {
+    opacity: 0.55;
+  }
+  56% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.8;
+  }
+}
+
+/*
+ * Painted machine lights flickering. A copy of the panel, crushed so only
+ * its bright pixels survive and masked by its own brightness, is added on
+ * top: the lights already in the art glow brighter and dimmer, nothing else
+ * changes.
+ */
+.fx-flicker {
+  background-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  mask-mode: luminance;
+  filter: brightness(0.75) contrast(5);
+  mix-blend-mode: plus-lighter;
+  animation: fx-flicker var(--dur) steps(1) var(--delay) infinite;
+}
+
+@keyframes fx-flicker {
+  0% {
+    opacity: 0.7;
+  }
+  14% {
+    opacity: 0.15;
+  }
+  22% {
+    opacity: 0.85;
+  }
+  48% {
+    opacity: 0.35;
+  }
+  55% {
+    opacity: 0.9;
+  }
+  71% {
+    opacity: 0;
+  }
+  77% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes fx-blink {
+  0%,
+  58% {
+    opacity: 1;
+  }
+  60%,
+  78% {
+    opacity: 0.15;
+  }
+  80% {
+    opacity: 1;
+  }
+}
+
+/* Radar: a sweeping wedge and a blip that pings as it passes. */
+.fx-radar {
+  overflow: hidden;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+}
+
+.fx-radar-sweep {
+  position: absolute;
+  inset: -20%;
+  background: conic-gradient(
+    from 0deg,
+    rgb(var(--rgb) / 0.55),
+    rgb(var(--rgb) / 0.18) 40deg,
+    transparent 80deg
+  );
+  animation: fx-spin var(--dur) linear infinite;
+}
+
+@keyframes fx-spin {
+  to {
+    rotate: -360deg;
+  }
+}
+
+.fx-radar-blip {
+  position: absolute;
+  top: 30%;
+  left: 66%;
+  width: 4px;
+  height: 4px;
+  background: rgb(var(--rgb));
+  box-shadow: 0 0 5px 1px rgb(var(--rgb));
+  animation: fx-ping var(--dur) linear infinite;
+}
+
+@keyframes fx-ping {
+  0%,
+  8% {
+    opacity: 1;
+  }
+  40%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The workshop computer, busily computing. */
+.fx-crt {
+  overflow: hidden;
+  border-radius: 3px;
+  background: #0d2416;
+  box-shadow: inset 0 0 6px rgb(0 0 0 / 0.7);
+  animation: fx-crt-flicker 3.1s steps(1) infinite;
+}
+
+.fx-crt-scroll {
+  position: absolute;
+  inset: 0 4px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 4px;
+  animation: fx-crt-scroll 4.2s steps(14) infinite;
+}
+
+.fx-crt-line {
+  display: block;
+  height: 2px;
+  flex-shrink: 0;
+  background: #6dff94;
+  box-shadow: 0 0 3px #6dff94;
+  opacity: 0.85;
+}
+
+@keyframes fx-crt-scroll {
+  to {
+    translate: 0 -70px;
+  }
+}
+
+.fx-crt-cursor {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+  width: 4px;
+  height: 3px;
+  background: #b6ffc8;
+  animation: fx-blink 0.9s steps(1) infinite;
+}
+
+@keyframes fx-crt-flicker {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  47% {
+    filter: brightness(1.25);
+  }
+  49% {
+    filter: brightness(1);
+  }
+}
+
+/* Level meter bars on the cockpit's side screen. */
+.fx-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 2px 3px;
+}
+
+.fx-bars > span {
+  flex: 1;
+  height: 100%;
+  transform-origin: 50% 100%;
+  background: var(--color);
+  box-shadow: 0 0 3px var(--color);
+  opacity: 0.85;
+  animation: fx-meter var(--dur) steps(4) var(--delay) infinite alternate;
+}
+
+@keyframes fx-meter {
+  from {
+    scale: 1 0.2;
+  }
+  to {
+    scale: 1 0.95;
+  }
+}
+
+/* Click targets over each room. */
+.ship-room {
+  position: absolute;
+  left: 420px;
+  width: 680px;
+  cursor: pointer;
+  outline-offset: -6px;
+}
+
+.ship-room:focus-visible {
+  outline: 4px solid var(--lamp);
+}
+
+/* ── Lift and passenger ────────────────────────────────────────────────── */
+
+.ship-pod,
+.ship-pod-glass,
+.ship-me,
+.ship-tube-front {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* The same pod drawn faintly on top makes the character read as behind glass. */
+.ship-pod-glass {
+  opacity: 1;
+  mask-image: linear-gradient(
+    to right,
+    #000 0 22%,
+    rgb(0 0 0 / 0.25) 22% 78%,
+    #000 78%
+  );
+  transition: opacity 0.25s ease;
+}
+
+/* Collars and glass edges of the tube pass in front of the pod. */
+.ship-tube-front {
+  z-index: 1;
+}
+
+/* Once out of the tube, the character is in the room, in front of it all. */
+.ship-me[data-out="true"] {
+  z-index: 2;
+}
+
+.ship-me-idle,
+.ship-me-walk {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.ship-me-walk {
+  opacity: 0;
+  background-size: calc(var(--walk-frames) * 100%) 100%;
+}
+
+.ship-me[data-pose="walk"] .ship-me-idle {
+  opacity: 0;
+}
+
+.ship-me[data-pose="walk"] .ship-me-walk {
+  opacity: 1;
+  animation: ship-walk 0.56s steps(4) infinite;
+}
+
+@keyframes ship-walk {
+  from {
+    background-position-x: 0%;
+  }
+  to {
+    background-position-x: calc(
+      100% * var(--walk-frames) / (var(--walk-frames) - 1)
+    );
+  }
+}
+
+/* Small status while the art decodes; the rocket waits zoomed out. */
+.ship-loading {
+  position: fixed;
+  bottom: clamp(20px, 5vh, 44px);
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--hull-soft);
+  translate: -50% 0;
+  transition: opacity 0.4s ease;
+}
+
+.ship-loading-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--lamp);
+  animation: ship-blink 0.8s steps(2) infinite;
+}
+
+@keyframes ship-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.ship[data-loaded="true"] .ship-loading {
+  opacity: 0;
+}
+
+/* Nothing to click until the camera has flown in. */
+.ship:not([data-intro="done"]) .ship-room {
+  pointer-events: none;
+}
+
+/* ── Fades: the floors above and below drift off into space ───────────── */
+
+.ship-fade {
+  position: fixed;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.ship-fade-top {
+  top: 0;
+  opacity: var(--intro, 0);
+  height: var(--fade-top, 200px);
+  background: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgb(0 0 0 / 0.8) 30%,
+    rgb(0 0 0 / 0.35) 65%,
+    transparent
+  );
+}
+
+.ship-fade-bottom {
+  bottom: 0;
+  height: var(--fade-bottom, 200px);
+  opacity: var(--below-fade, 0);
+  background: linear-gradient(
+    to top,
+    #000 0%,
+    rgb(0 0 0 / 0.8) 30%,
+    rgb(0 0 0 / 0.35) 65%,
+    transparent
+  );
+}
+
+/* ── Header ────────────────────────────────────────────────────────────── */
+
+.ship-header {
+  position: fixed;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(18px, 3vw, 30px) clamp(18px, 4vw, 48px);
+  z-index: 2;
+}
+
+.ship-name {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--hull);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 18px;
+  text-decoration: none;
+}
+
+/* The portfolio's squircle S mark, in white on space. */
+.ship-name .logo {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  color: #f6f1e7;
+}
+
+.ship-name .logo-plate {
+  fill: rgb(255 255 255 / 0.1);
+}
+
+.ship-name:hover .logo-plate {
+  fill: rgb(255 255 255 / 0.18);
+}
+
+.ship-name:hover .logo-letter {
+  fill: #f6f1e7;
+}
+
+/* Small uppercase mono, as used for every label. */
+.ship-panel-label,
+.ship-loading,
+.ship-card-blurb:has(+ .ship-card-link[hidden]) {
+  font-family: var(--font-label);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.ship-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgb(14 14 14 / 0.45);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.ship-panel-label {
+  color: var(--hull-soft);
+}
+
+.ship-panel-level {
+  min-width: 1ch;
+  color: var(--lamp);
+  font-family: var(--font-label);
+  font-size: 13px;
+  text-align: center;
+}
+
+.ship-panel-name {
+  color: var(--hull);
+  font-weight: 500;
+}
+
+/* ── Room card ─────────────────────────────────────────────────────────── */
+
+.ship-card {
+  position: fixed;
+  bottom: clamp(20px, 5vh, 44px);
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 8px 0 22px;
+  border-radius: 999px;
+  background: rgb(14 14 14 / 0.5);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  font-size: 14px;
+  line-height: 18px;
+  white-space: nowrap;
+  translate: -50% 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.3s ease,
+    translate 0.3s ease;
+}
+
+.ship-card[data-visible="true"] {
+  translate: -50% 0;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ship-card-blurb {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hull-soft);
+  text-overflow: ellipsis;
+}
+
+.ship-card-link,
+.ship-card-hint {
+  flex-shrink: 0;
+}
+
+/* Call to action as a quiet text link, the arrow nudging on hover. */
+.ship-card-link {
+  padding: 11px 14px 11px 0;
+  color: var(--hull);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.ship-card-link span {
+  display: inline-block;
+  transition: translate 0.2s ease;
+}
+
+.ship-card-link:hover span,
+.ship-card-link:focus-visible span {
+  translate: 3px 0;
+}
+
+.ship-card-link:focus-visible {
+  outline: 1px solid var(--hull-soft);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.ship-card-hint {
+  padding: 11px 14px 11px 0;
+  color: var(--hull);
+}
+
+/* ── Scroll track ──────────────────────────────────────────────────────── */
+
+.ship-stop {
+  height: 100vh;
+  height: 100svh;
+  scroll-snap-align: start;
+}
+
+/* ── Accessibility ─────────────────────────────────────────────────────── */
+
+.ship-skip,
+.ship-directory:not(:focus-within) {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ship-skip:focus-visible {
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  width: auto;
+  height: auto;
+  padding: 6px 12px;
+  clip-path: none;
+  background: var(--hull);
+  color: #000;
+}
+
+.ship-directory:focus-within {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 10;
+  padding: 16px 20px;
+  border: 2px solid var(--rivet);
+  background: #0a0a0a;
+  font-size: 22px;
+}
+
+.ship-directory ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ship-directory a {
+  color: var(--hull);
+}
+
+@media (max-width: 640px) {
+  .ship-name span:last-child {
+    display: none;
+  }
+
+  .ship-card {
+    max-width: calc(100vw - 32px);
+    gap: 12px;
+    padding-left: 16px;
+    font-size: 13px;
+  }
+
+  .ship-panel {
+    padding: 7px 13px;
+    font-size: 13px;
+  }
+
+  .ship-panel-label,
+  .ship-loading,
+  .ship-card-blurb:has(+ .ship-card-link[hidden]) {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ship-fx *,
+  .ship-flame,
+  .ship-me[data-pose="walk"] .ship-me-walk {
+    animation: none;
+  }
+
+  .ship-world,
+  .ship-card {
+    transition: none;
+  }
+}

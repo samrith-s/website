@@ -1,0 +1,123 @@
+{
+  "plants": [
+    {
+      "name": "bridge",
+      "x": 494,
+      "y": 238,
+      "w": 86,
+      "h": 140,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-bridge.webp"
+    },
+    {
+      "name": "comms",
+      "x": 428,
+      "y": 500,
+      "w": 134,
+      "h": 172,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-comms.webp"
+    },
+    {
+      "name": "library",
+      "x": 738,
+      "y": 792,
+      "w": 108,
+      "h": 166,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-library.webp"
+    },
+    {
+      "name": "quarters-shelf",
+      "x": 434,
+      "y": 1472,
+      "w": 116,
+      "h": 128,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-quarters-shelf.webp"
+    },
+    {
+      "name": "quarters-dresser",
+      "x": 764,
+      "y": 1528,
+      "w": 94,
+      "h": 134,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-quarters-dresser.webp"
+    },
+    {
+      "name": "greenhouse-tomato",
+      "x": 494,
+      "y": 1838,
+      "w": 168,
+      "h": 144,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-greenhouse-tomato.webp"
+    },
+    {
+      "name": "greenhouse-lettuce",
+      "x": 660,
+      "y": 1870,
+      "w": 148,
+      "h": 112,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-greenhouse-lettuce.webp"
+    },
+    {
+      "name": "greenhouse-sunflower",
+      "x": 802,
+      "y": 1834,
+      "w": 150,
+      "h": 148,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-greenhouse-sunflower.webp"
+    },
+    {
+      "name": "greenhouse-stand",
+      "x": 434,
+      "y": 1814,
+      "w": 88,
+      "h": 150,
+      "frames": 8,
+      "src": "/images/ship/fx/plant-greenhouse-stand.webp"
+    }
+  ],
+  "lights": [
+    {
+      "name": "bridge",
+      "x": 590,
+      "y": 255,
+      "w": 350,
+      "h": 85,
+      "src": "/images/ship/fx/lights-bridge.webp",
+      "lights": [
+        [610, 265, 8, 6],
+        [627, 265, 8, 7],
+        [892, 265, 6, 6],
+        [907, 265, 8, 10],
+        [651, 274, 9, 10],
+        [627, 280, 9, 9],
+        [890, 282, 7, 6],
+        [612, 283, 7, 8],
+        [907, 283, 7, 9],
+        [707, 295, 8, 11],
+        [716, 298, 4, 6],
+        [846, 300, 10, 11],
+        [843, 303, 3, 5],
+        [856, 303, 11, 14],
+        [876, 303, 13, 11],
+        [622, 305, 22, 11],
+        [710, 308, 8, 5],
+        [890, 308, 6, 4],
+        [899, 309, 6, 4],
+        [721, 310, 7, 6],
+        [854, 311, 4, 4],
+        [642, 315, 7, 5],
+        [875, 315, 7, 6],
+        [629, 317, 7, 8],
+        [884, 317, 4, 5],
+        [936, 329, 5, 5]
+      ]
+    }
+  ]
+}

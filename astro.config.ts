@@ -11,6 +11,7 @@ import { defineConfig } from "astro/config";
 const SITE = "https://samrith.dev";
 
 export default defineConfig({
+  devToolbar: { enabled: false },
   adapter: vercel({
     edgeMiddleware: true,
     imageService: true,

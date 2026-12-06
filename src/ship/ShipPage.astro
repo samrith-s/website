@@ -1,0 +1,303 @@
+---
+import BaseHead from "@/components/BaseHead.astro";
+import { SITE_TITLE } from "@/consts";
+import { ART_PIXEL, FLAMES, FLOORS, ROCKET, SPRITES, TUBE_FRONT } from "@/ship/floors";
+import Logo from "@/components/Logo.astro";
+import Fx from "@/ship/Fx.astro";
+import { startSky } from "@/ship/sky";
+import { frameRoom, ROOMS, shotFor, walkBack, walkBackFor } from "@/ship/rooms";
+import "@/styles/ship.css";
+
+type Props = {
+  /** Index into FLOORS of the floor this URL opens at. */
+  start: number;
+};
+const { start } = Astro.props;
+const here = FLOORS[start];
+
+const description =
+  "Ride the lift through Samrith Shankar’s little rocket: a library, a workshop, a greenhouse and more.";
+
+// Stops are laid out top to bottom; the lift starts at the bottom.
+const stops = FLOORS.toReversed();
+const fonts =
+  "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap";
+
+const px = (n: number) => `${n}px`;
+
+// Each room's close-up framing, by floor index (see the inline script below).
+const onGrid = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
+const shots = Object.fromEntries(
+  FLOORS.flatMap((floor, i) =>
+    ROOMS[floor.id]
+      ? [
+          [
+            floor.id,
+            {
+              ...shotFor(i),
+              path: floor.path,
+              walk: walkBackFor(i),
+              pod: `translate3d(${onGrid(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${onGrid(floor.dock - SPRITES.pod.height)}px, 0)`,
+            },
+          ],
+        ]
+      : [],
+  ),
+);
+---
+
+<!doctype html>
+<html lang="en" class="dark ship-site">
+  <head>
+    <BaseHead
+      title={start === 0 ? SITE_TITLE : `${here.name} · ${SITE_TITLE}`}
+      description={start === 0 ? description : here.blurb}
+      colorScheme="dark"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href={fonts} rel="stylesheet" />
+    {[
+      ROCKET.src,
+      TUBE_FRONT.src,
+      FLAMES.src,
+      SPRITES.pod.src,
+      SPRITES.idle.src,
+      SPRITES.walk.src,
+      ...FLOORS.flatMap((f) => (f.art ? [f.art.src] : [])),
+    ].map((href) => <link rel="preload" href={href} as="image" />)}
+  </head>
+  <body>
+    <a class="ship-skip" href="#rooms">Skip to the room list</a>
+
+    <main class="ship" id="main" data-start={start}>
+      <div class="ship-stage">
+        <canvas class="ship-stars" aria-hidden="true"></canvas>
+        <script is:inline set:html={`(${startSky.toString()})(document.currentScript.previousElementSibling);`} />
+
+        <div
+          class="ship-world"
+          style={{ width: px(ROCKET.width), height: px(ROCKET.height) }}
+        >
+          <img
+            class="ship-rocket"
+            src={ROCKET.src}
+            width={ROCKET.width}
+            height={ROCKET.height}
+            alt="A cutaway of a grey rocket with seven floors stacked above its thrusters: an airlock, a greenhouse, sleeping quarters with a golden retriever asleep on the bed, a workshop, a library, a comms room and the bridge. A glass lift runs up the right side."
+            fetchpriority="high"
+            draggable="false"
+          />
+
+          {FLOORS.map((floor) =>
+            floor.art ? (
+              <img
+                class="ship-room-art"
+                src={floor.art.src}
+                alt=""
+                width={floor.art.width}
+                height={floor.art.height}
+                style={{
+                  left: px(floor.art.x),
+                  top: px(floor.art.y),
+                  width: px(floor.art.width),
+                  height: px(floor.art.height),
+                }}
+                draggable="false"
+              />
+            ) : null,
+          )}
+
+          {FLAMES.xs.map((x) => (
+            <span
+              class="ship-flame"
+              aria-hidden="true"
+              style={{
+                left: px(x - FLAMES.width / 2),
+                top: px(FLAMES.top),
+                width: px(FLAMES.width),
+                height: px(FLAMES.height),
+                backgroundImage: `url(${FLAMES.src})`,
+                "--flame-frames": FLAMES.frames,
+                "--flame-w": FLAMES.width,
+              }}
+            />
+          ))}
+
+          <Fx />
+
+          {FLOORS.map((floor, i) => (
+            <a
+              class="ship-room"
+              href={floor.path}
+              data-floor={i}
+              aria-label={`${floor.name}, floor ${floor.level}`}
+              style={{
+                top: px(floor.top),
+                height: px(floor.bottom - floor.top),
+              }}
+            />
+          ))}
+
+          <div
+            class="ship-pod"
+            aria-hidden="true"
+            style={{
+              width: px(SPRITES.pod.width),
+              height: px(SPRITES.pod.height),
+              backgroundImage: `url(${SPRITES.pod.src})`,
+            }}
+          ></div>
+
+          <div
+            class="ship-me"
+            data-pose="idle"
+            aria-hidden="true"
+            style={{
+              width: px(SPRITES.walk.width),
+              height: px(SPRITES.walk.height),
+              "--walk-frames": SPRITES.walk.frames,
+            }}
+          >
+            {/* Both poses stay rendered (decoded) and swap by opacity, so the
+                first step never waits on an image. */}
+            <span
+              class="ship-me-idle"
+              style={{
+                width: px(SPRITES.idle.width),
+                height: px(SPRITES.idle.height),
+                backgroundImage: `url(${SPRITES.idle.src})`,
+              }}
+            />
+            <span
+              class="ship-me-walk"
+              style={{
+                width: px(SPRITES.walk.width),
+                height: px(SPRITES.walk.height),
+                backgroundImage: `url(${SPRITES.walk.src})`,
+              }}
+            />
+          </div>
+
+          <div
+            class="ship-pod-glass"
+            aria-hidden="true"
+            style={{
+              width: px(SPRITES.pod.width),
+              height: px(SPRITES.pod.height),
+              backgroundImage: `url(${SPRITES.pod.src})`,
+            }}
+          ></div>
+
+          <div
+            class="ship-tube-front"
+            aria-hidden="true"
+            style={{
+              left: px(TUBE_FRONT.x),
+              top: px(TUBE_FRONT.y),
+              width: px(TUBE_FRONT.width),
+              height: px(TUBE_FRONT.height),
+              backgroundImage: `url(${TUBE_FRONT.src})`,
+            }}
+          ></div>
+        </div>
+      </div>
+
+      <!--
+        Back from a room: frame the room's close-up before the first paint, so
+        this page opens on exactly what the room page showed; the lift script
+        then glides the camera back out.
+      -->
+      <script
+        is:inline
+        set:html={`(() => {
+          const frameRoom = ${frameRoom.toString()};
+          const walkBack = ${walkBack.toString()};
+          const shots = ${JSON.stringify(shots)};
+          const grid = (v) => Math.round(v / ${ART_PIXEL}) * ${ART_PIXEL};
+          const root = document.currentScript.closest(".ship");
+          let note = null;
+          try { note = JSON.parse(sessionStorage.getItem("ship:back") ?? "null"); } catch {}
+          const shot = note && shots[note.id];
+          if (!shot || shot.path !== "/" + location.hash) return;
+          const { scale, tx, ty } = frameRoom(shot, innerWidth, innerHeight);
+          const set = (sel, t) => { const el = root.querySelector(sel); if (el) el.style.transform = t; };
+          set(".ship-world", "translate3d(" + tx + "px, " + ty + "px, 0) scale(" + scale + ")");
+          set(".ship-pod", shot.pod);
+          set(".ship-pod-glass", shot.pod);
+          const me = root.querySelector(".ship-me");
+          me.dataset.out = "true";
+          // Keep walking on the same clock until the lift script takes over.
+          const place = () => {
+            if (root.dataset.mounted) return;
+            const step = walkBack(shot.walk, (Date.now() - note.at) / 1000);
+            me.style.transform = "translate3d(" + grid(step.x - ${SPRITES.walk.width / 2}) + "px, " + grid(step.feet - ${SPRITES.walk.height}) + "px, 0) scaleX(-1)";
+            me.dataset.pose = step.t < 1 ? "walk" : "idle";
+            if (step.t < 1) requestAnimationFrame(place);
+          };
+          place();
+          root.querySelector(".ship-pod-glass").style.opacity = "0";
+          root.dataset.shot = "true";
+          root.dataset.ready = "true";
+        })();`}
+      />
+
+      <p class="ship-loading" role="status">
+        <span class="ship-loading-dot" aria-hidden="true"></span>
+        Fuelling up
+      </p>
+
+      <div class="ship-fade ship-fade-top" aria-hidden="true"></div>
+      <div class="ship-fade ship-fade-bottom" aria-hidden="true"></div>
+
+      <header class="ship-header">
+        <a class="ship-name" href="/">
+          <Logo />
+          <span>{SITE_TITLE}</span>
+        </a>
+        <p class="ship-panel" aria-live="polite">
+          <span class="ship-panel-label">Floor</span>
+          <span class="ship-panel-level" data-panel-level>{here.level}</span>
+          <span class="ship-panel-name" data-panel-name>{here.name}</span>
+        </p>
+      </header>
+
+      <div class="ship-card" data-visible="false" aria-live="polite">
+        <span class="ship-card-blurb" data-card-blurb></span>
+        <a class="ship-card-link" data-card-link href="#" hidden>
+          Step inside <span aria-hidden="true">→</span>
+        </a>
+        <span class="ship-card-hint" data-card-hint>
+          <span aria-hidden="true">↑</span> Scroll to ride the lift
+        </span>
+      </div>
+
+      <div class="ship-stops">
+        {stops.map((floor) => (
+          <section class="ship-stop" id={floor.path.split("#")[1]} data-floor={floor.id} aria-label={floor.name} />
+        ))}
+      </div>
+
+      <nav class="ship-directory" id="rooms" aria-label="Rooms">
+        <ul>
+          {stops.map((floor) =>
+            floor.href ? (
+              <li>
+                <a href={floor.href}>
+                  {floor.name}: {floor.blurb}
+                </a>
+              </li>
+            ) : null,
+          )}
+        </ul>
+      </nav>
+    </main>
+
+    <script>
+      import { mountLift } from "@/ship/lift";
+
+      const root = document.querySelector<HTMLElement>(".ship");
+      if (root) {mountLift(root);}
+    </script>
+  </body>
+</html>
