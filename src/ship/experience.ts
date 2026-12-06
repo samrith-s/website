@@ -21,7 +21,7 @@ export const JOBS: readonly Job[] = [
     logo: "/images/experience/mochi.webp",
     company: "Mochi",
     role: "Founder",
-    start: [2026, 10],
+    start: [2026, 12],
     highlights: [
       "Team chat for the AI era.",
       "One chat for the whole team, and a Mochi for each person in it.",
