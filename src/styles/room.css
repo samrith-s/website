@@ -324,6 +324,41 @@
   background: #5c5850;
 }
 
+.room-item-links {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.room-item-links a {
+  color: var(--room-muted);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.room-item-links a + a::before {
+  content: "·";
+  display: inline-block;
+  margin: 0 8px;
+  color: rgb(242 239 232 / 0.28);
+}
+
+.room-item-links a:hover,
+.room-item-links a:focus-visible {
+  color: var(--lamp);
+}
+
+.room-item-icon {
+  align-self: flex-start;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  margin-top: 0;
+  border-radius: 6px;
+}
+
 .room-item[data-live] .room-dot {
   background: var(--lamp);
   box-shadow: 0 0 10px var(--lamp);

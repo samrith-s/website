@@ -3,12 +3,16 @@
     "name": "Genshi",
     "description": "Simple, composable and effective state management for JavaScript.",
     "site": "https://genshi.samrith.dev",
-    "tag": "New"
+    "tag": "New",
+    "icon": "/images/projects/genshi.webp",
+    "github": "https://github.com/samrith-s/genshi"
   },
   {
     "name": "Concurrent Tasks",
     "description": "The only JavaScript task runner you need.",
     "site": "https://concurrent-tasks.samrith.dev",
-    "tag": "Popular"
+    "tag": "Popular",
+    "icon": "/images/projects/concurrent.webp",
+    "github": "https://github.com/samrith-s/concurrent-tasks"
   }
 ]

@@ -233,7 +233,7 @@ const fonts =
         floor.id === "bridge" ? (
           <Timeline label={room.listLabel} />
         ) : (
-      <section class="room-list" aria-labelledby="room-list-label">
+      <section class="room-list" data-plain={room.plain ? "true" : undefined} aria-labelledby="room-list-label">
         <p class="room-list-head">
           <span id="room-list-label">{room.listLabel}</span>
           <span>{String(items.length).padStart(2, "0")}</span>
@@ -243,15 +243,32 @@ const fonts =
             items.map((item) => {
               const body = (
                 <>
-                  <span class="room-dot" aria-hidden="true" />
+                  {item.icon ? (
+                    <img class="room-item-icon" src={item.icon} alt="" width="24" height="24" loading="lazy" />
+                  ) : (
+                    <span class="room-dot" aria-hidden="true" />
+                  )}
                   <span class="room-item-text">
                     <span class="room-item-name">{item.name}</span>
                     <span class="room-item-detail">{item.detail}</span>
+                    {item.links && (
+                      <span class="room-item-links">
+                        {item.links.map((link) => (
+                          <a href={link.href} target="_blank" rel="noopener">
+                            {link.label}
+                          </a>
+                        ))}
+                      </span>
+                    )}
                   </span>
-                  <span class="room-item-tag">{item.tag}</span>
-                  <span class="room-item-arrow" aria-hidden="true">
-                    {item.href ? (isExternal(item.href) ? "↗" : "→") : ""}
-                  </span>
+                  {!room.plain && (
+                    <>
+                      <span class="room-item-tag">{item.tag}</span>
+                      <span class="room-item-arrow" aria-hidden="true">
+                        {item.href ? (isExternal(item.href) ? "↗" : "→") : ""}
+                      </span>
+                    </>
+                  )}
                 </>
               );
               return (

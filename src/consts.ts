@@ -25,9 +25,3 @@ export const SOCIALS = [
     handle: "samrith-s",
   },
 ] as const;
-
-export const NOW = {
-  label: "Currently",
-  text: "Building Mitra",
-  href: "https://mitra.run",
-} as const;

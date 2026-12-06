@@ -1,13 +1,7 @@
-import { NOW, SOCIALS } from "@/consts";
+import { SOCIALS } from "@/consts";
 import projects from "@/projects.json";
 
-import {
-  averageFloorHeight,
-  FLOORS,
-  MAX_SCALE,
-  ROCKET,
-  SPRITES,
-} from "./floors";
+import { averageFloorHeight, FLOORS, MAX_SCALE, ROCKET } from "./floors";
 
 /** One line in a room's list. */
 export type RoomItem = {
@@ -16,6 +10,10 @@ export type RoomItem = {
   /** Small uppercase tag on the right. */
   tag: string;
   href?: string;
+  /** Shown under the detail, e.g. Website · GitHub · X. */
+  links?: readonly { label: string; href: string }[];
+  /** Square icon, in place of the dot. */
+  icon?: string;
   /** The first, glowing row. */
   live?: boolean;
 };
@@ -26,6 +24,8 @@ export type Room = {
   listLabel: string;
   /** Static items; the library fills its list from the essays instead. */
   items: readonly RoomItem[];
+  /** Just names and details: no tags or arrows down the right. */
+  plain?: boolean;
 };
 
 /** Keyed by floor id. */
@@ -69,28 +69,42 @@ export const ROOMS: Record<string, Room> = {
   workshop: {
     title: "Projects",
     intro:
-      "Small, sharp tools for developers. Most of them started as a fix for something that annoyed me.",
+      "Developer tools, to consumer apps. Most of them started as a painkiller for me.",
     listLabel: "On the bench",
     items: [
       {
         name: "Mitra",
-        detail: "What I’m building right now.",
-        tag: "On now",
-        href: NOW.href,
-        live: true,
+        detail: "Grok bot, before Grok bot. Shut down",
+        tag: "Shut down",
+        icon: "/images/projects/mitra.webp",
+        links: [
+          { label: "Website", href: "https://mitra.run" },
+          { label: "X", href: "https://x.com/withmitra" },
+        ],
       },
       {
         name: "Hyperterse",
         detail: "A framework for building MCP servers.",
         tag: "MCP",
+        icon: "/images/projects/hyperterse.webp",
+        links: [
+          { label: "Website", href: "https://hyperterse.com" },
+          { label: "GitHub", href: "https://github.com/hyperterse/hyperterse" },
+          { label: "X", href: "https://x.com/hyperterse" },
+        ],
       },
       ...projects.map((p) => ({
         name: p.name,
         detail: p.description,
         tag: p.tag,
-        href: p.site,
+        icon: p.icon,
+        links: [
+          { label: "Website", href: p.site },
+          { label: "GitHub", href: p.github },
+        ],
       })),
     ],
+    plain: true,
   },
   library: {
     title: "Essays",
