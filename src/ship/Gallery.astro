@@ -1,0 +1,299 @@
+---
+/**
+ * A room's photo wall. Photos live in src/assets/gallery/<folder>/, cleaned by
+ * `bun run photos` (the pre-commit hook runs it): no metadata at all, and
+ * named by when they were taken, e.g. 2019-08-14_17-42-10.jpg. That name is
+ * all the page knows about a photo: its date chip, its order (newest first)
+ * and its link, /<room>/#2019-08-14-17-42-10.
+ */
+import type { ImageMetadata } from "astro";
+import { getImage } from "astro:assets";
+
+type Props = {
+  folder: string;
+  label: string;
+};
+const { folder, label } = Astro.props;
+
+const files = import.meta.glob<{ default: ImageMetadata }>(
+  "/src/assets/gallery/**/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG,WEBP}",
+  { eager: true },
+);
+
+/** Same as STAMPED in scripts/photos.ts. */
+const STAMPED = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:_(\d+))?\.(jpg|png|webp)$/;
+const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+const found = Object.entries(files)
+  .filter(([file]) => file.startsWith(`/src/assets/gallery/${folder}/`))
+  .map(([file, mod]) => {
+    const name = file.split("/").at(-1) ?? "";
+    const stamp = STAMPED.exec(name);
+    if (!stamp) {
+      // Never publish a photo that hasn't been through the cleaner.
+      throw new Error(`${file} hasn't been cleaned of its metadata. Run: bun run photos`);
+    }
+    const [, y, mo, d, h, mi, s, n] = stamp;
+    const when = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
+    return {
+      src: mod.default,
+      // Its link: the date and time, plus the counter when two share a second.
+      id: `${y}-${mo}-${d}-${h}-${mi}-${s}${n ? `-${n}` : ""}`,
+      // Three-letter months ("Sep", not the British "Sept").
+      date: dayFmt.format(when).replace("Sept", "Sep"),
+    };
+  });
+
+const photos = await Promise.all(
+  found
+    // The ids sort as the times do: newest first.
+    .toSorted((a, b) => b.id.localeCompare(a.id, "en", { numeric: true }))
+    .map(async (photo) => ({
+      ...photo,
+      alt: `Photo taken ${photo.date}`,
+      thumb: await getImage({ src: photo.src, widths: [480, 800, 1200], format: "webp", quality: 78 }),
+      full: await getImage({ src: photo.src, width: Math.min(photo.src.width, 2400), format: "webp", quality: 85 }),
+    })),
+);
+---
+
+<section class="room-list room-gallery" aria-labelledby="room-list-label">
+  <p class="room-list-head">
+    <span id="room-list-label">{label}</span>
+    <span>{String(photos.length).padStart(2, "0")}</span>
+  </p>
+
+  {
+    photos.length > 0 ? (
+      <ul class="gallery-wall" style={{ "--cols": Math.min(4, Math.max(2, Math.ceil(photos.length / 2))) }}>
+        {photos.map((photo, i) => (
+          <li id={photo.id}>
+            <button
+              type="button"
+              class="gallery-photo"
+              data-full={photo.full.src}
+              data-id={photo.id}
+              data-date={photo.date}
+              data-w={photo.src.width}
+              data-h={photo.src.height}
+              style={{ aspectRatio: `${photo.src.width} / ${photo.src.height}` }}
+              aria-label={`${photo.alt}. Open larger`}
+            >
+              <img
+                src={photo.thumb.src}
+                srcset={photo.thumb.srcSet.attribute}
+                sizes="(max-width: 640px) 50vw, (max-width: 1100px) 33vw, 25vw"
+                width={photo.src.width}
+                height={photo.src.height}
+                alt={photo.alt}
+                loading={i < 4 ? "eager" : "lazy"}
+                decoding="async"
+              />
+              <span class="gallery-chip" aria-hidden="true">
+                {photo.date}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="gallery-empty">The film's still being developed. Photos coming soon.</p>
+    )
+  }
+
+  <dialog class="gallery-viewer" aria-label="Photo">
+    <!-- The space a photo may fill (the viewer less its margins), measured by fit(). -->
+    <div class="gallery-room" aria-hidden="true"></div>
+    <div class="gallery-stage">
+      <img alt="" />
+      <span class="gallery-chip" aria-live="polite"></span>
+    </div>
+    <span class="gallery-count"></span>
+    <button type="button" class="gallery-nav" data-step="-1" aria-label="Previous photo">←</button>
+    <button type="button" class="gallery-nav" data-step="1" aria-label="Next photo">→</button>
+    <button type="button" class="gallery-close" aria-label="Close">✕</button>
+  </dialog>
+</section>
+
+<script>
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const mountGallery = (gallery: HTMLElement) => {
+    const photos = [...gallery.querySelectorAll<HTMLButtonElement>(".gallery-photo")];
+    const viewer = gallery.querySelector<HTMLDialogElement>(".gallery-viewer");
+    const stage = viewer?.querySelector<HTMLElement>(".gallery-stage");
+    const img = stage?.querySelector("img");
+    const chip = stage?.querySelector<HTMLElement>(".gallery-chip");
+    const count = viewer?.querySelector(".gallery-count");
+    const space = viewer?.querySelector<HTMLElement>(".gallery-room");
+    if (!viewer || !stage || !img || !chip || !count || !space || photos.length === 0) {
+      return;
+    }
+    let at = 0;
+    let busy = false;
+
+    /** The photo's box in the viewer: as large as fits, never past its own size. */
+    const fit = (photo: HTMLButtonElement) => {
+      const w = Number(photo.dataset.w);
+      const h = Number(photo.dataset.h);
+      const scale = Math.min(space.clientWidth / w, space.clientHeight / h, 1);
+      stage.style.width = `${Math.round(w * scale)}px`;
+      stage.style.height = `${Math.round(h * scale)}px`;
+    };
+
+    const show = (index: number) => {
+      at = (index + photos.length) % photos.length;
+      const photo = photos[at];
+      const thumb = photo.querySelector("img");
+      const { full = "", date = "" } = photo.dataset;
+      // The wall's copy is already loaded: show it at once, then sharpen.
+      img.src = thumb?.currentSrc || full;
+      img.alt = thumb?.alt ?? "";
+      const sharp = new Image();
+      sharp.addEventListener("load", () => {
+        if (photos[at] === photo) {
+          img.src = full;
+        }
+      });
+      sharp.src = full;
+      chip.textContent = date;
+      chip.hidden = !date;
+      // The address is this photo's own link, so it can be shared as it is.
+      history.replaceState(history.state, "", `#${photo.dataset.id}`);
+      count.textContent = `${at + 1} / ${photos.length}`;
+      fit(photo);
+      // Warm the next one so stepping through is instant.
+      new Image().src = photos[(at + 1) % photos.length].dataset.full ?? "";
+    };
+
+    /** From the photo's place on the wall into the viewer (or back, reversed). */
+    const flight = (photo: HTMLButtonElement, back: boolean) => {
+      const from = photo.getBoundingClientRect();
+      const to = stage.getBoundingClientRect();
+      const onScreen = from.bottom > 0 && from.top < innerHeight;
+      if (still.matches || !onScreen) {
+        return stage.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 200,
+          direction: back ? "reverse" : "normal",
+          fill: "both",
+        });
+      }
+      const sx = from.width / to.width;
+      const sy = from.height / to.height;
+      const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+      const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      return stage.animate(
+        [
+          // Corner radius counter-scaled, so it stays the wall's 12px in flight.
+          { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: `${12 / sx}px / ${12 / sy}px` },
+          { transform: "none", borderRadius: "8px" },
+        ],
+        {
+          duration: back ? 380 : 480,
+          easing: back ? "cubic-bezier(0.5, 0, 0.75, 0.2)" : "cubic-bezier(0.2, 0.7, 0.2, 1)",
+          direction: back ? "reverse" : "normal",
+          fill: "both",
+        },
+      );
+    };
+
+    const open = async (index: number) => {
+      if (busy) {
+        return;
+      }
+      busy = true;
+      viewer.showModal();
+      show(index);
+      const photo = photos[at];
+      photo.style.visibility = "hidden";
+      viewer.dataset.state = "open";
+      await flight(photo, false).finished;
+      photo.style.visibility = "";
+      busy = false;
+    };
+
+    const close = async () => {
+      if (busy || !viewer.open) {
+        return;
+      }
+      busy = true;
+      const photo = photos[at];
+      // Back to its place on the wall, which may be elsewhere after stepping through.
+      photo.scrollIntoView({ block: "nearest" });
+      viewer.dataset.state = "closing";
+      const flying = flight(photo, true);
+      photo.style.visibility = "hidden";
+      await flying.finished;
+      photo.style.visibility = "";
+      viewer.close();
+      flying.cancel();
+      history.replaceState(history.state, "", location.pathname + location.search);
+      delete viewer.dataset.state;
+      busy = false;
+    };
+
+    for (const [i, photo] of photos.entries()) {
+      photo.addEventListener("click", async () => {
+        await open(i);
+      });
+    }
+    const step = (by: number) => {
+      if (!busy) {
+        show(at + by);
+      }
+    };
+    for (const nav of viewer.querySelectorAll<HTMLButtonElement>(".gallery-nav")) {
+      const by = Number(nav.dataset.step);
+      nav.addEventListener("click", () => step(by));
+    }
+    viewer.querySelector(".gallery-close")?.addEventListener("click", async () => {
+      await close();
+    });
+    // Esc closes the same way, rather than the dialog's instant close.
+    viewer.addEventListener("cancel", async (event) => {
+      event.preventDefault();
+      await close();
+    });
+    viewer.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") {
+        step(-1);
+      } else if (event.key === "ArrowRight") {
+        step(1);
+      }
+    });
+    // A click outside the photo and the buttons closes it.
+    viewer.addEventListener("click", async (event) => {
+      if (event.target === viewer) {
+        await close();
+      }
+    });
+    viewer.addEventListener("close", () => photos[at].focus({ preventScroll: true }));
+    addEventListener("resize", () => {
+      if (viewer.open) {
+        fit(photos[at]);
+      }
+    });
+
+    // A photo's link (/nature/#2019-08-14-17-42-10) opens that photo.
+    const openLinked = async () => {
+      const index = photos.findIndex((photo) => `#${photo.dataset.id}` === location.hash);
+      if (index === -1) {
+        return;
+      }
+      if (viewer.open) {
+        show(index);
+      } else {
+        await open(index);
+      }
+    };
+    addEventListener("hashchange", openLinked);
+    // Once the room has settled in, so the photo flies from its place on the wall.
+    if (location.hash) {
+      setTimeout(openLinked, 700);
+    }
+  };
+
+  for (const gallery of document.querySelectorAll<HTMLElement>(".room-gallery")) {
+    mountGallery(gallery);
+  }
+</script>

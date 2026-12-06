@@ -897,3 +897,245 @@
     line-height: 23px;
   }
 }
+
+/* ── Photo wall (Nature, Elmo) ───────────────────────────────────────── */
+
+.room-list ul.gallery-wall {
+  display: block;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  /* Up to four columns; fewer when there are few photos, so none sit empty. */
+  columns: var(--cols, 4) 240px;
+  column-gap: 14px;
+}
+
+.gallery-wall li {
+  margin-bottom: 14px;
+  break-inside: avoid;
+}
+
+.gallery-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: #15161b;
+  cursor: zoom-in;
+}
+
+.gallery-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.gallery-photo:hover img,
+.gallery-photo:focus-visible img {
+  scale: 1.03;
+}
+
+.gallery-photo:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+}
+
+/* When it was taken: a frosted glass chip in the corner. */
+.gallery-chip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 5px 10px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 999px;
+  background: rgb(20 20 24 / 0.32);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.18);
+  color: #f6f1e7;
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.gallery-empty {
+  margin: 8px 0 0;
+  padding: 48px 24px;
+  border: 1px dashed rgb(242 239 232 / 0.14);
+  border-radius: 16px;
+  color: var(--room-muted);
+  text-align: center;
+}
+
+/* The viewer: the photo flies in from the wall, as large as the screen allows. */
+.gallery-viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  --room-y: 64px;
+  --room-x: 80px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.gallery-room {
+  position: absolute;
+  inset: var(--room-y) var(--room-x);
+  pointer-events: none;
+}
+
+.gallery-viewer[open] {
+  display: grid;
+  place-items: center;
+}
+
+.gallery-viewer::backdrop {
+  background: rgb(4 4 6 / 0.94);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.gallery-viewer[data-state="open"]::backdrop {
+  opacity: 1;
+}
+
+.gallery-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.gallery-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gallery-stage .gallery-chip {
+  right: 14px;
+  bottom: 14px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+/* The controls fade in once the photo is on its way, and out as it leaves. */
+.gallery-count,
+.gallery-nav,
+.gallery-close {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.gallery-viewer[data-state="open"]
+  :is(.gallery-count, .gallery-nav, .gallery-close) {
+  opacity: 1;
+  transition-delay: 0.15s;
+}
+
+.gallery-count {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  translate: -50% 0;
+  color: var(--room-muted);
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.gallery-nav,
+.gallery-close {
+  position: fixed;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(242 239 232 / 0.08);
+  color: #f6f1e7;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.gallery-nav:hover,
+.gallery-close:hover {
+  background: rgb(242 239 232 / 0.18);
+}
+
+.gallery-nav {
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.gallery-nav[data-step="-1"] {
+  left: 16px;
+}
+
+.gallery-nav[data-step="1"] {
+  right: 16px;
+}
+
+.gallery-close {
+  top: 14px;
+  right: 16px;
+}
+
+@media (max-width: 640px) {
+  .room-list ul.gallery-wall {
+    columns: 2;
+    column-gap: 8px;
+  }
+
+  .gallery-wall li {
+    margin-bottom: 8px;
+  }
+
+  .gallery-photo {
+    border-radius: 8px;
+  }
+
+  .gallery-chip {
+    right: 6px;
+    bottom: 6px;
+    padding: 3px 7px;
+    font-size: 10px;
+  }
+
+  .gallery-viewer {
+    --room-x: 12px;
+  }
+
+  .gallery-nav {
+    top: auto;
+    bottom: 14px;
+    translate: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-photo img,
+  .gallery-viewer::backdrop,
+  .gallery-count,
+  .gallery-nav,
+  .gallery-close {
+    transition: none;
+  }
+}

@@ -6,6 +6,7 @@ import { SITE_TITLE } from "@/consts";
 import { ART_PIXEL, FLOORS, ROCKET, SPRITES, TUBE_FRONT } from "@/ship/floors";
 import type { Floor } from "@/ship/floors";
 import Fx from "@/ship/Fx.astro";
+import Gallery from "@/ship/Gallery.astro";
 import Timeline from "@/ship/Timeline.astro";
 import { startSky } from "@/ship/sky";
 import { frameRoom, ROOMS, shotFor } from "@/ship/rooms";
@@ -234,6 +235,8 @@ const fonts =
       {
         floor.id === "bridge" ? (
           <Timeline label={room.listLabel} />
+        ) : room.gallery ? (
+          <Gallery folder={room.gallery} label={room.listLabel} />
         ) : (
       <section class="room-list" data-plain={room.plain ? "true" : undefined} aria-labelledby="room-list-label">
         <p class="room-list-head">

@@ -26,45 +26,26 @@ export type Room = {
   items: readonly RoomItem[];
   /** Just names and details: no tags or arrows down the right. */
   plain?: boolean;
+  /** Show a photo wall from src/assets/gallery/<gallery>/ instead of the list. */
+  gallery?: string;
 };
 
 /** Keyed by floor id. */
 export const ROOMS: Record<string, Room> = {
   greenhouse: {
     title: "Nature",
-    intro: "Green things, growing slowly in the light.",
-    listLabel: "In the beds",
-    items: [
-      {
-        name: "Tomatoes",
-        detail: "Staked up and finally turning red.",
-        tag: "Ripening",
-        live: true,
-      },
-      {
-        name: "Lettuce",
-        detail: "The one that always grows back.",
-        tag: "Leafy",
-      },
-      {
-        name: "Sunflowers",
-        detail: "Taller every time I look.",
-        tag: "In bloom",
-      },
-    ],
+    intro:
+      "Green things, growing slowly in the light. Photos I've taken over the years.",
+    listLabel: "Photographs",
+    gallery: "nature",
+    items: [],
   },
   quarters: {
-    title: "Companions",
-    intro: "Elmo runs this floor. Everyone else is just visiting.",
-    listLabel: "On board",
-    items: [
-      {
-        name: "Elmo",
-        detail: "Golden retriever. Usually asleep on the bed.",
-        tag: "Good boy",
-        live: true,
-      },
-    ],
+    title: "Elmo",
+    intro: "Elmo runs this ship.",
+    listLabel: "Photographs",
+    gallery: "elmo",
+    items: [],
   },
   workshop: {
     title: "Projects",
