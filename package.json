@@ -11,7 +11,8 @@
     "format": "ultracite fix",
     "prepare": "lefthook install",
     "check": "ultracite check",
-    "fix": "ultracite fix"
+    "fix": "ultracite fix",
+    "photos": "bun scripts/photos.ts"
   },
   "dependencies": {
     "@astrojs/mdx": "8.0.0",
@@ -37,9 +38,11 @@
     "@tailwindcss/vite": "4.3.3",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.5",
+    "exifr": "7.1.3",
     "lefthook": "2.1.12",
     "oxfmt": "latest",
     "oxlint": "latest",
+    "sharp": "0.35.4",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
     "ultracite": "7.10.7"

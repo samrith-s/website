@@ -4,3 +4,8 @@ pre-commit:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css,md,mdx,yml,yaml}"
       run: bunx oxfmt --write {staged_files}
       stage_fixed: true
+    # Gallery photos: strip every bit of metadata and name them by when they
+    # were taken, before they can reach the repo (see scripts/photos.ts).
+    - name: photos
+      glob: "src/assets/gallery/**/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG,WEBP}"
+      run: bun scripts/photos.ts --stage {staged_files}
