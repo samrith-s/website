@@ -377,6 +377,422 @@
   translate: 2px 0;
 }
 
+/* ── Experience: a horizontal timeline ─────────────────────────────────── */
+
+.room-timeline {
+  --tl-lane: 52px;
+  /* A stretch of scroll per company, on top of the pinned view itself. */
+  /* Above the header's fixed gradient (which would dim it), below the header. */
+  position: relative;
+  z-index: 6;
+  height: calc(100svh + (var(--count) - 1) * 38svh);
+  padding-bottom: 0;
+}
+
+/* Pinned just below the header while the section scrolls past. */
+.tl-pin {
+  position: sticky;
+  /* Some air below the header and its gradient. */
+  top: 140px;
+}
+
+/* Wide enough that even the shortest stint has room; scrolls on phones. */
+.tl-scroll {
+  overflow-x: auto;
+  margin: 0 -48px;
+  padding: 8px 48px 4px;
+  scrollbar-width: none;
+}
+
+.tl-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tl {
+  position: relative;
+  min-width: 960px;
+  height: calc(var(--tl-lane) * var(--lanes) + 56px);
+}
+
+.tl-stops {
+  position: absolute;
+  inset: 0 0 32px;
+}
+
+/* One company: its label up top, a stem down to its stretch on the track. */
+.tl-stop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--at) / var(--span) * 100%);
+  width: calc(var(--len) / var(--span) * 100%);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tl-label {
+  position: absolute;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Backed with the page colour, so neighbours' stems pass behind the words. */
+  padding: 0 10px 4px;
+  background: var(--room-bg);
+  white-space: nowrap;
+}
+
+/* Row 0 sits just above the track; higher rows stack up from there. */
+.tl-label {
+  top: calc((var(--lanes) - 1 - var(--lane)) * var(--tl-lane));
+}
+
+.tl-label-text {
+  display: grid;
+  gap: 2px;
+}
+
+/* Company logos: small rounded tiles; a lettered tile where there's no logo. */
+.tl-logo {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #2a2925;
+  color: #f6f1e7;
+  font-size: 13px;
+  font-weight: 600;
+  filter: grayscale(0.85) brightness(0.8);
+  transition: filter 0.35s ease;
+}
+
+.tl-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tl-stop:hover .tl-logo,
+.tl-stop[aria-selected="true"] .tl-logo {
+  filter: none;
+}
+
+.tl-stop[aria-selected="true"] .tl-logo {
+  transition-delay: 0.35s;
+}
+
+.tl-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tl-logo-big {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 14px;
+  filter: none;
+}
+
+.tl-detail h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.tl-site {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--room-muted);
+  font-size: 18px;
+  font-weight: 500;
+  vertical-align: 4px;
+  transition:
+    color 0.2s ease,
+    translate 0.2s ease;
+}
+
+.tl-detail h2 a:hover .tl-site,
+.tl-detail h2 a:focus-visible .tl-site {
+  color: var(--lamp);
+  translate: 2px -2px;
+}
+
+.tl-company {
+  color: #b9b4aa;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  transition: color 0.35s ease;
+}
+
+.tl-years {
+  transition: color 0.35s ease;
+  color: var(--room-muted);
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 14px;
+}
+
+.tl-stem {
+  position: absolute;
+  top: calc((var(--lanes) - 1 - var(--lane)) * var(--tl-lane) + 4px);
+  bottom: 10px;
+  left: 0;
+  width: 2px;
+  background: rgb(242 239 232 / 0.14);
+  transition: background-color 0.35s ease;
+}
+
+/* The stretch of time itself: a pixel bar on the track. */
+.tl-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 3px;
+  height: 10px;
+  background: #3a3832;
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.tl-stop:hover .tl-bar {
+  background: #5c5850;
+}
+
+.tl-stop:hover .tl-company {
+  color: #f6f1e7;
+}
+
+/* The highlight: one amber bar that glides and stretches between companies. */
+.tl-cursor {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  left: calc(var(--cur-at) / var(--span) * 100%);
+  width: calc(var(--cur-len) / var(--span) * 100% - 3px);
+  height: 10px;
+  background: var(--lamp);
+  box-shadow: 0 0 14px rgb(255 181 71 / 0.45);
+  pointer-events: none;
+  transition:
+    left 0.55s cubic-bezier(0.65, 0, 0.35, 1),
+    width 0.55s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Lit once the gliding highlight arrives (it takes 0.55s); unlit at once. */
+.tl-stop[aria-selected="true"] .tl-stem {
+  background: var(--lamp);
+}
+
+.tl-stop[aria-selected="true"] .tl-company {
+  color: #f6f1e7;
+}
+
+.tl-stop[aria-selected="true"] .tl-years {
+  color: var(--lamp);
+}
+
+.tl-stop[aria-selected="true"] :is(.tl-stem, .tl-company, .tl-years) {
+  transition-delay: 0.35s;
+}
+
+.tl-stop:focus-visible {
+  outline: none;
+}
+
+.tl-stop:focus-visible .tl-company {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Years along the bottom, newest on the left. */
+.tl-axis {
+  position: absolute;
+  inset: auto 0 0;
+  height: 20px;
+  border-top: 1px solid rgb(242 239 232 / 0.1);
+}
+
+.tl-year {
+  position: absolute;
+  top: 6px;
+  left: calc(var(--at) / var(--span) * 100%);
+  translate: -50% 0;
+  color: var(--room-muted);
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 14px;
+}
+
+/* Year boundaries: a notch on the axis line. */
+.tl-tick {
+  position: absolute;
+  top: -1px;
+  left: calc(var(--at) / var(--span) * 100%);
+  width: 1px;
+  height: 6px;
+  background: rgb(242 239 232 / 0.25);
+}
+
+/* The selected company, below the track. All cards share one cell (so the
+   height never jumps); the active one fades and slides in, the way you're
+   moving through time. */
+.tl-details {
+  display: grid;
+  margin-top: 40px;
+}
+
+.tl-detail {
+  /* Which way cards leave and arrive (set by the direction of travel). */
+  --exit: -40px;
+  --enter: 40px;
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: minmax(220px, 1fr) 2fr;
+  align-content: start;
+  gap: 18px 48px;
+  padding: 28px 32px;
+  border-radius: 18px;
+  background: var(--glass);
+  opacity: 0;
+  visibility: hidden;
+}
+
+.room-timeline[data-dir="newer"] .tl-detail {
+  --exit: 40px;
+  --enter: -40px;
+}
+
+.tl-detail[data-active] {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* The card you just left slides out the way you came from. */
+/* The card you just left slides out the way you came from: the entrance
+   played backwards (same distance and length, mirrored easing). */
+.tl-detail[data-leaving] {
+  visibility: visible;
+  /* Slides the whole way (easing in) while fading evenly, so it reads as a slide. */
+  animation:
+    tl-exit-move 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards,
+    tl-exit-fade 0.34s linear forwards;
+}
+
+@keyframes tl-exit-move {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--exit) 0;
+  }
+}
+
+@keyframes tl-exit-fade {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Once you start moving through time, the new card slides in from ahead. */
+/* …and once it's mostly gone, the new card slides in from ahead. */
+.room-timeline[data-dir] .tl-detail[data-active] {
+  animation: tl-enter 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s both;
+}
+
+@keyframes tl-enter {
+  from {
+    opacity: 0;
+    translate: var(--enter) 0;
+  }
+}
+
+.tl-detail h2 {
+  margin: 0;
+  color: #f6f1e7;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 32px;
+}
+
+.tl-role {
+  margin: 6px 0 14px;
+  color: var(--lamp);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.tl-meta {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--room-muted);
+  font-family: var(--font-label);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.tl-points {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tl-points li {
+  position: relative;
+  padding-left: 22px;
+  color: #d8d3c9;
+  font-size: 16px;
+  line-height: 25px;
+}
+
+.tl-points li::before {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: #5c5850;
+  content: "";
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-cursor {
+    transition: none;
+  }
+
+  .tl-detail {
+    animation: none !important;
+  }
+
+  .tl-detail[data-leaving] {
+    visibility: hidden;
+  }
+}
+
 /* ── Phones ────────────────────────────────────────────────────────────── */
 
 @media (max-width: 640px) {
@@ -417,5 +833,32 @@
 
   .room-item-tag {
     display: none;
+  }
+
+  .tl-pin {
+    top: 104px;
+  }
+
+  .tl-scroll {
+    margin: 0 -12px;
+    padding-inline: 20px;
+  }
+
+  .tl {
+    min-width: 820px;
+  }
+
+  .tl-details {
+    margin-top: 28px;
+  }
+
+  .tl-detail {
+    grid-template-columns: 1fr;
+    padding: 22px 20px;
+  }
+
+  .tl-points li {
+    font-size: 15px;
+    line-height: 23px;
   }
 }

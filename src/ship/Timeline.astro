@@ -1,0 +1,304 @@
+---
+import { JOBS } from "./experience";
+
+type Props = { label: string };
+const { label } = Astro.props;
+
+/*
+ * Newest on the left, reading back in time to the right. Positions are in
+ * months, counted back from the end of the most recent job.
+ */
+const months = ([y, m]: readonly [number, number]) => y * 12 + (m - 1);
+const today = new Date();
+/** Where an ongoing role ends: this month (the site's build). */
+const thisMonth = months([today.getFullYear(), today.getMonth() + 1]) + 1;
+const endOf = (job: (typeof JOBS)[number]) => (job.end ? months(job.end) + 1 : thisMonth);
+const last = Math.max(...JOBS.map(endOf));
+const first = Math.min(...JOBS.map((job) => months(job.start)));
+const span = last - first;
+
+const fmt = new Intl.DateTimeFormat("en", { month: "short", year: "numeric" });
+const date = ([y, m]: readonly [number, number]) => fmt.format(new Date(y, m - 1, 1));
+const length = (count: number) => {
+  const years = Math.floor(count / 12);
+  const rest = count % 12;
+  return [years && `${years} yr${years > 1 ? "s" : ""}`, rest && `${rest} mo`].filter(Boolean).join(" ");
+};
+
+const placed = JOBS.map((job) => {
+  const end = endOf(job);
+  const len = end - months(job.start);
+  const [from] = job.start;
+  let years = `${from}–now`;
+  if (job.end) {
+    const [to] = job.end;
+    years = from === to ? `${from}` : `${from}–${String(to).slice(2)}`;
+  }
+  return {
+    ...job,
+    at: last - end,
+    len,
+    years,
+    dates: `${date(job.start)} – ${job.end ? date(job.end) : "Now"}`,
+    duration: length(len),
+  };
+});
+/*
+ * Label rows: each label takes the lowest row (nearest the track) that's free
+ * where it starts, so short stints stack instead of colliding. Widths are
+ * estimated against the timeline's narrowest layout (see .tl in room.css).
+ */
+const MIN_WIDTH = 820;
+const pxPerMonth = MIN_WIDTH / span;
+const labelWidth = (s: (typeof placed)[number]) =>
+  26 + 10 + Math.max(s.company.length * 8.6, s.years.length * 7.2) + 20;
+const rowEnds: number[] = [];
+const stops = placed.map((s) => {
+  const left = s.at * pxPerMonth;
+  let lane = rowEnds.findIndex((end) => end <= left);
+  if (lane === -1) {
+    lane = rowEnds.length;
+    rowEnds.push(0);
+  }
+  rowEnds[lane] = left + labelWidth(s);
+  return { ...s, lane };
+});
+const lanes = rowEnds.length;
+const current = 0;
+
+// Each year's label sits in the middle of that year (clipped to the track).
+const firstYear = Math.floor(first / 12);
+const lastYear = Math.floor((last - 1) / 12);
+const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i).map((year) => {
+  const from = Math.max(first, year * 12);
+  const to = Math.min(last, year * 12 + 12);
+  return { year, at: last - (from + to) / 2, edge: last - year * 12 };
+});
+---
+
+<section
+  class="room-list room-timeline"
+  aria-labelledby="timeline-label"
+  data-timeline
+  style={{ "--count": stops.length }}
+>
+  <!-- Pinned while the page scrolls past: scrolling steps back through time. -->
+  <div class="tl-pin">
+  <p class="room-list-head">
+    <span id="timeline-label">{label}</span>
+    <span>{String(stops.length).padStart(2, "0")}</span>
+  </p>
+
+  <div class="tl-scroll">
+    <div
+      class="tl"
+      style={{ "--span": span, "--lanes": lanes, "--cur-at": stops[current].at, "--cur-len": stops[current].len }}
+    >
+      <div class="tl-stops" role="tablist" aria-label="Companies, newest first">
+        <!-- One highlight that glides from company to company. -->
+        <span class="tl-cursor" aria-hidden="true" />
+        {
+          stops.map((s, i) => (
+            <button
+              class="tl-stop"
+              type="button"
+              role="tab"
+              id={`tl-tab-${s.id}`}
+              aria-controls={`tl-panel-${s.id}`}
+              aria-selected={i === current ? "true" : "false"}
+              tabindex={i === current ? 0 : -1}
+              data-lane={s.lane}
+              style={{ "--at": s.at, "--len": s.len, "--lane": s.lane }}
+            >
+              <span class="tl-label">
+                <span class="tl-logo" aria-hidden="true">
+                  {s.logo ? <img src={s.logo} alt="" width="22" height="22" loading="lazy" /> : s.company[0]}
+                </span>
+                <span class="tl-label-text">
+                  <span class="tl-company">{s.company}</span>
+                  <span class="tl-years">{s.years}</span>
+                </span>
+              </span>
+              <span class="tl-stem" aria-hidden="true" />
+              <span class="tl-bar" aria-hidden="true" />
+            </button>
+          ))
+        }
+      </div>
+      <div class="tl-axis" aria-hidden="true">
+        {
+          years.map((t) => (
+            <>
+              <span class="tl-year" style={{ "--at": t.at }}>
+                {t.year}
+              </span>
+              {t.edge < span && <span class="tl-tick" style={{ "--at": t.edge }} />}
+            </>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+
+  <div class="tl-details">
+  {
+    stops.map((s, i) => (
+      <article
+        class="tl-detail"
+        role="tabpanel"
+        id={`tl-panel-${s.id}`}
+        aria-labelledby={`tl-tab-${s.id}`}
+        data-active={i === current ? "true" : undefined}
+        inert={i !== current}
+      >
+        <header class="tl-detail-head">
+          <div class="tl-detail-title">
+            <span class="tl-logo tl-logo-big" aria-hidden="true">
+              {s.logo ? <img src={s.logo} alt="" width="28" height="28" loading="lazy" /> : s.company[0]}
+            </span>
+            <h2>
+              {s.site ? (
+                <a href={s.site} target="_blank" rel="noopener">
+                  {s.company}
+                  <span class="tl-site" aria-hidden="true">↗</span>
+                </a>
+              ) : (
+                s.company
+              )}
+            </h2>
+          </div>
+          <p class="tl-role">{s.role}</p>
+          <p class="tl-meta">
+            <span>{s.dates}</span>
+            <span>{s.duration}</span>
+            {s.place && <span>{s.place}</span>}
+          </p>
+        </header>
+        <ul class="tl-points">
+          {s.highlights.map((h) => (
+            <li>{h}</li>
+          ))}
+        </ul>
+      </article>
+    ))
+  }
+  </div>
+  </div>
+</section>
+
+<script>
+  /*
+   * Scrolling the page steps through the companies, newest first: the
+   * section is tall, its contents stay pinned, and how far you are through it
+   * picks the company. Clicking one (or the arrow keys) scrolls to its spot.
+   */
+  for (const root of document.querySelectorAll<HTMLElement>("[data-timeline]")) {
+    const pin = root.querySelector<HTMLElement>(".tl-pin");
+    const track = root.querySelector<HTMLElement>(".tl-scroll");
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>(".tl-stop")];
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let shown = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+
+    /** Where the pinned stretch starts, and how long it lasts, in page pixels. */
+    const range = () => {
+      const top = root.getBoundingClientRect().top + window.scrollY;
+      const stick = pin ? Number(getComputedStyle(pin).top.replace("px", "")) || 0 : 0;
+      const start = top - stick;
+      // Never longer than the page can actually scroll, so the oldest
+      // company is reached by the bottom.
+      const room = document.documentElement.scrollHeight - window.innerHeight - start;
+      const length = Math.max(1, Math.min(root.offsetHeight - (pin?.offsetHeight ?? 0), room));
+      return { start, length };
+    };
+
+    const line = root.querySelector<HTMLElement>(".tl");
+    const show = (index: number) => {
+      if (index === shown) {return;}
+      // Cards slide the way you're moving through time.
+      root.dataset.dir = index > shown ? "older" : "newer";
+      shown = index;
+      for (const [i, tab] of tabs.entries()) {
+        const on = i === index;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        const panel = root.querySelector<HTMLElement>(`#${tab.getAttribute("aria-controls")}`);
+        if (panel) {
+          const was = panel.dataset.active === "true";
+          if (on) {panel.dataset.active = "true";} else {delete panel.dataset.active;}
+          panel.inert = !on;
+          if (was && !on) {
+            panel.dataset.leaving = "true";
+            panel.addEventListener(
+              "animationend",
+              () => {
+                delete panel.dataset.leaving;
+              },
+              { once: true },
+            );
+          } else if (on) {
+            delete panel.dataset.leaving;
+          }
+        }
+      }
+      // The highlight glides to the new company's stretch.
+      const tab = tabs[index];
+      line?.style.setProperty("--cur-at", tab.style.getPropertyValue("--at"));
+      line?.style.setProperty("--cur-len", tab.style.getPropertyValue("--len"));
+      // Keep the selected company in view on narrow screens, without
+      // touching the page's own scroll.
+      if (track && tab) {
+        const left = tab.offsetLeft - track.clientWidth / 2 + Math.min(tab.offsetWidth, 160) / 2;
+        track.scrollTo({ left, behavior: still.matches ? "auto" : "smooth" });
+      }
+    };
+
+    /** While the page glides to a clicked company, the scroll in between doesn't count. */
+    let gliding = false;
+    const onScroll = () => {
+      if (gliding) {return;}
+      const { start, length } = range();
+      const progress = (window.scrollY - start) / length;
+      show(Math.min(tabs.length - 1, Math.max(0, Math.floor(progress * tabs.length))));
+    };
+
+    /** Scroll the page to the middle of a company's stretch. */
+    const goTo = (index: number) => {
+      const { start, length } = range();
+      const top = start + ((index + 0.5) / tabs.length) * length;
+      show(index);
+      if (Math.abs(window.scrollY - top) < 2) {return;}
+      gliding = true;
+      window.addEventListener(
+        "scrollend",
+        () => {
+          gliding = false;
+        },
+        { once: true },
+      );
+      window.scrollTo({ top, behavior: still.matches ? "auto" : "smooth" });
+    };
+
+    for (const [i, tab] of tabs.entries()) {
+      tab.addEventListener("click", () => {
+        goTo(i);
+      });
+      tab.addEventListener("keydown", (event) => {
+        const keys: Record<string, number> = {
+          ArrowLeft: i - 1,
+          ArrowRight: i + 1,
+          Home: 0,
+          End: tabs.length - 1,
+        };
+        const next = keys[event.key];
+        if (next === undefined) {return;}
+        event.preventDefault();
+        const index = Math.min(tabs.length - 1, Math.max(0, next));
+        goTo(index);
+        tabs[index].focus({ preventScroll: true });
+      });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    onScroll();
+  }
+</script>

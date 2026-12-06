@@ -117,25 +117,8 @@ export const ROOMS: Record<string, Room> = {
     intro:
       "Fullstack developer and engineering leader. This is where the ship is pointed.",
     listLabel: "Flight log",
-    items: [
-      {
-        name: "Building Mitra",
-        detail: "Current heading. mitra.run",
-        tag: "Now",
-        href: NOW.href,
-        live: true,
-      },
-      {
-        name: "Creator of Hyperterse",
-        detail: "An open framework for building MCP servers.",
-        tag: "Open source",
-      },
-      {
-        name: "Advising startups",
-        detail: "Engineering advice and mentorship for early teams.",
-        tag: "Ongoing",
-      },
-    ],
+    // The bridge shows the experience timeline instead of a list.
+    items: [],
   },
 };
 
