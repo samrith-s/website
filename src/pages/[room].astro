@@ -101,21 +101,23 @@ const fonts =
         <!-- The same rocket, room art and animations as the lift, framed on this room. -->
         <div class="room-world" style={{ width: px(ROCKET.width), height: px(ROCKET.height) }} aria-hidden="true">
           <img class="ship-rocket" src={ROCKET.src} alt="" width={ROCKET.width} height={ROCKET.height} draggable="false" />
-          {
-            floor.art && (
+          {/* Every room's art that can be on screen, neighbours included, as the lift draws it. */}
+          {FLOORS.map(({ art }) =>
+            art && art.y < view.y + view.height && art.y + art.height > view.y ? (
               <img
                 class="ship-room-art"
-                src={floor.art.src}
+                src={art.src}
                 alt=""
+                draggable="false"
                 style={{
-                  left: px(floor.art.x),
-                  top: px(floor.art.y),
-                  width: px(floor.art.width),
-                  height: px(floor.art.height),
+                  left: px(art.x),
+                  top: px(art.y),
+                  width: px(art.width),
+                  height: px(art.height),
                 }}
               />
-            )
-          }
+            ) : null,
+          )}
           <Fx view={view} />
           <div
             class="ship-pod"
