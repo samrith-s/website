@@ -1,0 +1,26 @@
+---
+/**
+ * Elmo's room used to live here. Forwards to /elmo/ straight away; search
+ * engines are pointed there by the canonical link. (A page rather than an
+ * Astro redirect: on Vercel those only match /companions, not /companions/,
+ * which is the form the old links used.)
+ */
+const to = "/elmo/";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Elmo’s room has moved</title>
+    <meta http-equiv="refresh" content={`0; url=${to}`} />
+    <link rel="canonical" href={new URL(to, Astro.site).href} />
+    <meta name="robots" content="noindex, follow" />
+    <script is:inline define:vars={{ to }}>
+      location.replace(to + location.hash);
+    </script>
+  </head>
+  <body>
+    <p>Elmo’s room has moved to <a href={to}>/elmo/</a>.</p>
+  </body>
+</html>

@@ -77,13 +77,14 @@ export default defineConfig({
     sitemap({
       changefreq: "daily",
       filter: (page) =>
-        page !== `${SITE}/404` && page !== `${SITE}/blog/dummy/`,
+        page !== `${SITE}/404` &&
+        page !== `${SITE}/blog/dummy/` &&
+        // Only forwards to /elmo/ (see src/pages/companions.astro).
+        page !== `${SITE}/companions/`,
     }),
     react(),
   ],
   output: "static",
-  // Elmo's room used to live at /companions/.
-  redirects: { "/companions": "/elmo/" },
   site: SITE,
   vite: {
     plugins: [tailwind()],
