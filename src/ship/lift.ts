@@ -32,10 +32,28 @@ const WALK_OUT_SPEED = 150;
 const WALK_BACK_SPEED = 260;
 /** Length of the opening fly-in from the whole rocket to the first floor. */
 const INTRO_SECONDS = 1.8;
+/** The opening ride: from the top of the page down to the starting floor. */
+const ARRIVAL_SECONDS = 2.6;
 /** Fade-in when the opening shot is skipped (see .ship[data-quick] in CSS). */
 const QUICK_FADE_MS = 320;
 /** The camera move between the lift view and a room page's close-up, either way. */
 const ROOM_SHOT_SECONDS = 1.05;
+/** Holds the visitor's own scrolling while the opening ride plays. */
+const hold = (event: Event) => event.preventDefault();
+const SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+]);
+const holdKeys = (event: KeyboardEvent) => {
+  if (SCROLL_KEYS.has(event.key)) {
+    event.preventDefault();
+  }
+};
 /** Load and decode an image up front; a failed one just loads lazily later. */
 async function decode(src: string) {
   const img = new Image();
@@ -197,6 +215,8 @@ export function mountLift(root: HTMLElement) {
   let intro = 0;
   /** True once the ship is on screen at its floor and takes input. */
   let live = false;
+  /** The opening ride is under way: the page scrolls itself and drives the lift. */
+  let arriving = false;
   let loaded = false;
   let state: CharacterState = "inPod";
   /** Floor the character is on (or last stepped out on). */
@@ -346,7 +366,7 @@ export function mountLift(root: HTMLElement) {
 
     // Until the ship has landed on screen, the lift holds at its floor and
     // ignores the scroll (which may still be settling).
-    target = live ? scrollLevel() : podLevel;
+    target = live || arriving ? scrollLevel() : podLevel;
     const settledFloor = Math.round(target);
     const wantsToMove = Math.abs(target - roomIndex) > 0.02;
     const scrollIdle = now - lastScrollAt > SETTLE_MS;
@@ -393,7 +413,7 @@ export function mountLift(root: HTMLElement) {
         scrollIdle &&
         Math.abs(target - settledFloor) < 0.01 &&
         Math.abs(podLevel - settledFloor) < 0.006;
-      if (settled && settledFloor !== roomIndex) {
+      if (settled && !arriving && settledFloor !== roomIndex) {
         // Keep the address bar on the floor the lift is parked at.
         const { path } = FLOORS[settledFloor];
         if (window.location.pathname + window.location.hash !== path) {
@@ -417,7 +437,7 @@ export function mountLift(root: HTMLElement) {
     // so nothing ever sits between two pixels and smears.
     if (loaded && intro < 1) {
       intro = instant ? 1 : Math.min(1, intro + dt / INTRO_SECONDS);
-      if (intro >= 1) {
+      if (intro >= 1 && !arriving) {
         landed();
       }
     }
@@ -603,6 +623,21 @@ export function mountLift(root: HTMLElement) {
     intro = 1;
     root.dataset.quick = "true";
   }
+  // A fresh visit rides in: the page starts at the very top and scrolls itself
+  // down to the starting floor, so the rocket rises into place from below.
+  // The visitor's own scrolling waits until it has arrived.
+  const rideIn = !quickStart && !reduceMotion.matches && startAt < LAST;
+  if (rideIn) {
+    arriving = true;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    podLevel = LAST;
+    camLevel = LAST;
+    target = LAST;
+    meFeet = podFeet(LAST);
+    window.addEventListener("wheel", hold, { passive: false });
+    window.addEventListener("touchmove", hold, { passive: false });
+    window.addEventListener("keydown", holdKeys);
+  }
 
   const sprites = Promise.all(rest.map(decode));
   const showRocket = async () => {
@@ -624,6 +659,37 @@ export function mountLift(root: HTMLElement) {
     }
   }
 
+  /** Scroll from the top down to the starting floor, eased, then hand over. */
+  const arrive = async () => {
+    const to = stopFor(startAt).getBoundingClientRect().top + window.scrollY;
+    // Snapping would turn the glide into jumps from stop to stop.
+    const html = document.documentElement;
+    html.style.scrollSnapType = "none";
+    const started = performance.now();
+    await new Promise<void>((resolve) => {
+      const step = (now: number) => {
+        const t = clamp((now - started) / (ARRIVAL_SECONDS * 1000), 0, 1);
+        // Ease in and out: the lift pulls away gently and settles at the floor.
+        const k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+        window.scrollTo({ top: to * k, behavior: "instant" });
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          resolve();
+        }
+      };
+      requestAnimationFrame(step);
+    });
+    html.style.scrollSnapType = "";
+    window.removeEventListener("wheel", hold);
+    window.removeEventListener("touchmove", hold);
+    window.removeEventListener("keydown", holdKeys);
+    arriving = false;
+    if (intro >= 1) {
+      landed();
+    }
+  };
+
   /** Resolve once the page scroll sits on the start floor's stop. */
   const settleScroll = async () => {
     for (let tries = 0; tries < 30; tries += 1) {
@@ -638,10 +704,16 @@ export function mountLift(root: HTMLElement) {
     await Promise.all([showRocket(), sprites, document.fonts?.ready]);
     // Layout can shift while fonts and images land: re-pin the scroll so the
     // lift is already at its floor when the camera arrives, not after.
-    await settleScroll();
+    if (!rideIn) {
+      await settleScroll();
+    }
     lastScrollAt = performance.now();
     loaded = true;
     root.dataset.loaded = "true";
+    if (rideIn) {
+      await arrive();
+      return;
+    }
     if (quickStart) {
       root.dataset.ready = "true";
       if (!returning) {
