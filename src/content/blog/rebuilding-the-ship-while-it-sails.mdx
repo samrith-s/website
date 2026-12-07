@@ -1,0 +1,45 @@
+---
+title: Rebuilding the ship while it sails
+description: What moving a big app from native to React Native taught me about identity, patience, and changing things people depend on.
+pubDate: "2024-05-23"
+---
+
+There's an old puzzle about a ship. You replace one plank, then another, then another, until every plank has been swapped. Is it still the same ship? Philosophers have argued about it for a couple of thousand years. I've spent the last stretch of my working life living inside it.
+
+At Dream11 we've been moving the app from native code to React Native. Not a new app next to the old one: the same app, the one millions of people open, rebuilt surface by surface while it keeps running. Every week some plank gets swapped, and the ship has to keep sailing.
+
+## Nobody asked for this
+
+Here's the uncomfortable truth about most migrations: the people who use the product didn't ask for them. They don't care what the app is written in. They care that it opens, that it's quick, that the button they tap every day is where it was yesterday.
+
+So the only honest goal is that they notice nothing. If they do notice, it had better be because something got faster. That's a strange kind of work. You put in months of effort aiming for an outcome that, done perfectly, looks like no change at all.
+
+I find it clarifying. It strips away the vanity. You aren't doing this to be seen doing it. You're doing it because it makes the next five years of building easier, for a team that will mostly be thanked for other things.
+
+## The big bang is a fantasy
+
+Every migration has a moment where someone suggests stopping everything and rewriting it all at once. It's seductive. Clean slate, no compromises, ship it in one go.
+
+I've never seen that end well, and I've stopped expecting to. The world doesn't pause while you rebuild. Features keep coming, bugs keep happening, the business keeps needing things. A big rewrite asks everyone to freeze, and nothing that's alive can freeze.
+
+The alternative is slower and much less glamorous: one surface at a time, old and new living side by side, the seams carefully hidden. It means carrying two ways of doing things for a while and being okay with that mess. Patience, it turns out, is an engineering technique.
+
+## Identity lives in behaviour, not code
+
+Back to the ship. My answer to the puzzle, at least for software, is that the app is the same app as long as it behaves like itself. The code is just the current set of planks.
+
+That changes what you protect. You stop being precious about how something was built and start being fierce about what it does: how it feels to scroll, how fast a screen appears, where people's thumbs expect things to be. Those are the things that make it _this_ app. Everything underneath is replaceable, and should be.
+
+I think people are a bit like this too. We change our habits, our tools, even our opinions, plank by plank. What makes us recognisable is how we treat others, more than what we're made of on any given day.
+
+## Trust is the real currency
+
+The technical parts of a migration are, honestly, the easy part. The hard part is trust: getting dozens of engineers to believe the new way is worth the pain, getting product teams to accept that some weeks go to plumbing, getting leadership to fund something whose best outcome is invisible.
+
+You don't win that with a slide deck. You win it by moving one surface, showing it holds, and doing it again. Each surface that lands quietly is a small deposit. Eventually the doubt runs out before the surfaces do.
+
+## Rebuilding as a way of life
+
+I used to think of migrations as interruptions to the real work. Now I think they _are_ the real work, or at least a big part of it. Anything that lasts gets rebuilt while it's in use. Cities do it. Bodies do it. Teams do it every time someone joins or leaves.
+
+The trick isn't avoiding change. It's learning to change things that people depend on, without letting them fall in. One plank at a time, the ship keeps sailing, and one day you look up and realise it's all new, and it's still exactly itself.

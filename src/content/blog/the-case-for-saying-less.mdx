@@ -1,0 +1,43 @@
+---
+title: The case for saying less
+description: Why I built Hyperterse, and what writing software for AI agents taught me about intent, brevity, and the glue code we keep rewriting.
+pubDate: "2026-02-17"
+---
+
+I named the project Hyperterse because I wanted a reminder on every screen: say less. It's a framework for giving AI agents tools, like a query against a database exposed as something an agent can call. But the more I worked on it, the more it turned into an argument with myself about how much of our code is actually saying anything.
+
+## Most code is glue
+
+Look at any service that exposes data to something else and count the lines that express an idea, versus the lines that connect one thing to another. Parse this, validate that, open a connection, map the rows, wrap the errors, return the shape. The idea, the actual intent, is often one sentence: "give me a customer's recent orders". The rest is ceremony.
+
+We've written that ceremony thousands of times, slightly differently each time, with slightly different bugs. It's not that the glue doesn't matter. It's that it's the same glue, and we keep pretending it's new.
+
+When agents arrived, that ceremony multiplied. Every team wanted their agent to reach into their data, and every team started writing the same connective tissue again. That felt like a sign.
+
+## Declare the what, not the how
+
+The idea behind Hyperterse is simple: you declare what a tool is (what it's for, what it takes, what it runs against) and the framework handles the rest. You state intent; the machinery is shared.
+
+There's something philosophically pleasing about that, and I think it goes beyond frameworks. When you declare _what_ you want instead of describing _how_ to get it, you leave room for the how to improve without you. You also make your intent legible to someone else, or something else, reading it later.
+
+Declarations age better than instructions. Instructions are tied to the moment they were written. Intent tends to stay true.
+
+## Writing for a new kind of reader
+
+For most of the history of software, the reader of an interface was a person, or a program written by a person. Now the reader is often a model. It reads your tool's description and decides whether and how to use it.
+
+That changes what good writing looks like. An agent doesn't need your clever abstractions; it needs a clear sentence about what this does and when to reach for it. Too many tools, too much detail, and it gets confused the same way people do when you hand them a manual instead of an answer.
+
+I found myself writing tool descriptions the way I'd write a note to a smart new colleague: short, specific, honest about limits. Then I realised that's how I should have been writing everything all along.
+
+## Constraints are a kindness
+
+A terse system is a constrained system, and I've come to think constraints are underrated. When there's only one obvious way to do something, people (and agents) stop wasting energy deciding how and spend it on what.
+
+It's the same reason a good editor cuts your essay in half and it gets better. Every extra option is a small tax on attention. Removing them isn't stinginess; it's care.
+
+## Saying less, meaning more
+
+I don't think the lesson here is really about agents or databases. It's that most of what we build is noise around a small signal, and the work worth doing is finding the signal and protecting it.
+
+That's what I'm trying to do with Hyperterse. Take the sentence that matters, "this is the tool, this is what it's for", and let it be enough. Say less, so what you do say gets heard.

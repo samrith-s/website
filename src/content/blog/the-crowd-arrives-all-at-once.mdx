@@ -1,0 +1,51 @@
+---
+title: The crowd arrives all at once
+description: On building for moments you can't rehearse, and why the best day for a system is the one nobody remembers.
+pubDate: "2023-02-16"
+---
+
+Most software lives a gentle life. Traffic rises in the morning, dips at lunch, tapers off at night. You can watch it like weather. At Dream11 it doesn't work that way. A match is about to start, team selection closes, and millions of people open the same app in the same few minutes. Nobody trickles in. The crowd arrives all at once.
+
+I went there because I wanted to know what real scale felt like. What I didn't expect was how much it would change the way I think about everything else.
+
+## You can't rehearse the real thing
+
+We load test. We plan. We build models of what a big match might look like. And all of it is useful, and none of it is the real thing. The real thing has a shape you haven't seen before, because people don't behave like your test scripts. They refresh when they're anxious. They all tap the same button the moment a toss result comes in. They retry. Oh, they retry.
+
+So the question stops being "will this hold?" and becomes "what happens when it doesn't?" That's a humbler question, and I think a better one. It moves you from trying to predict the future to deciding, in advance, how you want to fail.
+
+## Capacity is a promise you make in advance
+
+When the crowd is about to arrive, it's too late to do anything interesting. Whatever you're going to have, you already have. Every decision that matters was made days or weeks earlier, by people who were calm, in meetings that felt slow.
+
+I've come to think of capacity as a promise. Not to the servers, to the people. Someone has picked their team, they're excited, the match is starting. The promise is that the app will be there. You keep that promise long before the moment, or you don't keep it at all.
+
+There's something freeing in that. The match-day version of you doesn't need to be a hero. The Tuesday-afternoon version of you, the one who argued for the boring headroom, already did the work.
+
+## Boring is the goal
+
+Engineers love an incident story. I do too. But the best match days are the ones nobody talks about the next morning. Nothing happened. Graphs went up, graphs came down, people played their game.
+
+It took me a while to make peace with that. A lot of what makes a system hold under a crowd is invisible when it works: the queue that absorbed a burst, the cache that answered so the database didn't have to, the feature that quietly switched itself off to protect the part that mattered. Success looks exactly like nothing.
+
+If you need applause to feel like you did good work, this kind of work will be lonely. If you can find satisfaction in a quiet graph, it's wonderful.
+
+## Decide what you're willing to lose
+
+Under enough load, something gives. The only choice is what. You can let it be random, in which case the thing that breaks is whatever happened to be weakest, or you can choose.
+
+Choosing is uncomfortable, because it means saying out loud that some things matter less. A leaderboard can be a few seconds stale. A recommendation can wait. Joining a contest can't. Once you've ranked them, the system can make the same call you would, at a speed you never could.
+
+I think this applies far beyond software. Most of the pressure in life arrives the way match traffic does: all at once, and not on your schedule. The people who handle it well usually decided earlier what they'd let slide.
+
+## The system is mostly people
+
+The part nobody puts on an architecture diagram is the people watching it. On a big day, there's a room (sometimes a literal one, sometimes a call) full of people who each know one part of the system deeply. The real resilience lives there: in how fast someone can say "that's mine, I'm on it", and how much everyone trusts that they mean it.
+
+You can't buy that with servers. You build it slowly, on ordinary days, by being honest about what broke last time and kind about who broke it.
+
+## What the crowd taught me
+
+Scale didn't teach me clever tricks so much as a posture. Assume the moment will be bigger than you planned. Make the promise early. Decide what you'll let go of. Celebrate the quiet days. And look after the people in the room, because when the crowd arrives, they're what's actually holding.
+
+I came for the big numbers. I'm staying for the quiet graphs.
