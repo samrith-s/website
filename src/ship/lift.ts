@@ -202,30 +202,77 @@ export function mountLift(root: HTMLElement) {
     return { scale, focus, focusY };
   }
 
-  // ── Scroll → target level ─────────────────────────────────────────────
-  // Stops run top (bridge) to bottom (airlock); level 0 is the bottom.
-  /**
-   * Each stop is one small-viewport screen tall (the last one a large-
-   * viewport screen, so the very bottom is reachable either way), so the
-   * level follows the scroll alone, whatever the toolbar is doing.
-   */
-  function scrollLevel() {
-    const stop = stops[0].offsetHeight;
-    if (stop <= 0) {
-      return 0;
+  // ── The ride ──────────────────────────────────────────────────────────
+  // The lift keeps its own clock rather than following the page's scroll:
+  // a phone scrolls on another thread and hands the page its position
+  // unevenly, so anything tied to it judders. A swipe, a wheel flick or a
+  // key moves one floor; the glide is worked out from time alone, so every
+  // frame moves exactly as far as it should. Level 0 is the airlock.
+  type Glide = {
+    from: number;
+    to: number;
+    start: number;
+    seconds: number;
+    out: boolean;
+  };
+  let glide: Glide | null = null;
+  /** Where the lift rests when it isn't gliding. */
+  let rideAt = 0;
+
+  /** The lift's level right now. */
+  function rideLevel(now = performance.now()) {
+    if (!glide) {
+      return rideAt;
     }
-    return clamp(LAST - window.scrollY / stop, 0, LAST);
+    const t = clamp((now - glide.start) / (glide.seconds * 1000), 0, 1);
+    // Ease in and out; a glide that took over from another eases out only,
+    // so it carries on at speed instead of stopping first.
+    const k = glide.out
+      ? 1 - (1 - t) ** 3
+      : t < 0.5
+        ? 4 * t ** 3
+        : 1 - (-2 * t + 2) ** 3 / 2;
+    lastScrollAt = now;
+    if (t >= 1) {
+      rideAt = glide.to;
+      glide = null;
+      return rideAt;
+    }
+    return lerp(glide.from, glide.to, k);
   }
 
-  function stopFor(level: number) {
-    return stops[LAST - level];
+  /** Glide to a level; `seconds` defaults to a pace that suits the distance. */
+  function rideTo(level: number, seconds?: number) {
+    const now = performance.now();
+    const from = rideLevel(now);
+    const to = clamp(level, 0, LAST);
+    if (Math.abs(to - from) < 0.001) {
+      return;
+    }
+    if (reduceMotion.matches) {
+      glide = null;
+      rideAt = to;
+      lastScrollAt = now;
+      return;
+    }
+    const distance = Math.abs(to - from);
+    glide = {
+      from,
+      to,
+      start: now,
+      seconds: seconds ?? 0.55 + 0.14 * Math.min(distance - 1, 5),
+      out: glide !== null,
+    };
+  }
+
+  /** One floor up (+1) or down (-1) from wherever the lift is headed. */
+  function step(dir: number) {
+    const from = glide ? glide.to : Math.round(rideAt);
+    rideTo(from + dir);
   }
 
   function goTo(level: number) {
-    stopFor(level).scrollIntoView({
-      behavior: reduceMotion.matches ? "auto" : "smooth",
-      block: "start",
-    });
+    rideTo(level);
   }
 
   // ── State ─────────────────────────────────────────────────────────────
@@ -397,7 +444,7 @@ export function mountLift(root: HTMLElement) {
 
     // Until the ship has landed on screen, the lift holds at its floor and
     // ignores the scroll (which may still be settling).
-    target = live || arriving ? scrollLevel() : podLevel;
+    target = live || arriving ? rideLevel(now) : podLevel;
     const settledFloor = Math.round(target);
     const wantsToMove = Math.abs(target - roomIndex) > 0.02;
     const scrollIdle = now - lastScrollAt > SETTLE_MS;
@@ -728,13 +775,92 @@ export function mountLift(root: HTMLElement) {
       measure();
     }
   });
+  // Gestures ride the lift, one floor each. Up the page is up the rocket.
+  const canRide = () => live && !arriving && pendingHref === null;
+  // Wheels and trackpads: a burst of events (a trackpad's glide included)
+  // is one gesture, ended by a short pause.
+  let lastWheel = 0;
+  let burstStepped = false;
   window.addEventListener(
-    "scroll",
-    () => {
-      lastScrollAt = performance.now();
+    "wheel",
+    (event) => {
+      if (event.ctrlKey) {
+        return;
+      }
+      event.preventDefault();
+      const now = performance.now();
+      if (now - lastWheel > 200) {
+        burstStepped = false;
+      }
+      lastWheel = now;
+      const delta =
+        Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : 0;
+      if (!burstStepped && Math.abs(delta) > 3 && canRide()) {
+        burstStepped = true;
+        step(delta > 0 ? -1 : 1);
+      }
+    },
+    { passive: false }
+  );
+  // Touch: the page holds still under the finger; the swipe rides on release.
+  let touchY: number | null = null;
+  window.addEventListener(
+    "touchstart",
+    (event) => {
+      touchY = event.touches.length === 1 ? event.touches[0].clientY : null;
     },
     { passive: true }
   );
+  window.addEventListener(
+    "touchmove",
+    (event) => {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+  window.addEventListener("touchend", (event) => {
+    if (touchY === null) {
+      return;
+    }
+    const dy = touchY - event.changedTouches[0].clientY;
+    touchY = null;
+    if (Math.abs(dy) > 24 && canRide()) {
+      step(dy > 0 ? -1 : 1);
+    }
+  });
+  window.addEventListener("keydown", (event) => {
+    const el = event.target as HTMLElement | null;
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      el?.closest("input, textarea, select, [contenteditable]")
+    ) {
+      return;
+    }
+    const moves: Record<string, number> = {
+      ArrowDown: -1,
+      PageDown: -1,
+      ArrowUp: 1,
+      PageUp: 1,
+      " ": event.shiftKey ? 1 : -1,
+    };
+    if (event.key in moves || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      if (!canRide()) {
+        return;
+      }
+      if (event.key === "Home") {
+        rideTo(LAST);
+      } else if (event.key === "End") {
+        rideTo(0);
+      } else {
+        step(moves[event.key]);
+      }
+    }
+  });
 
   cardLink?.addEventListener("click", (event) => {
     if (!isPlainClick(event)) {
@@ -769,7 +895,7 @@ export function mountLift(root: HTMLElement) {
       (f) => f.path === `/${window.location.hash}`
     );
     if (level !== -1) {
-      stopFor(level).scrollIntoView({ block: "start" });
+      rideTo(level);
     }
   });
   window.addEventListener("pageshow", (event) => {
@@ -794,7 +920,7 @@ export function mountLift(root: HTMLElement) {
     0,
     FLOORS.findIndex((f) => f.path === `/${window.location.hash}`)
   );
-  stopFor(startAt).scrollIntoView({ behavior: "instant", block: "start" });
+  rideAt = startAt;
   podLevel = startAt;
   camLevel = startAt;
   target = startAt;
@@ -840,7 +966,7 @@ export function mountLift(root: HTMLElement) {
   const rideIn = !quickStart && !reduceMotion.matches && startAt < LAST;
   if (rideIn) {
     arriving = true;
-    window.scrollTo({ top: 0, behavior: "instant" });
+    rideAt = LAST;
     podLevel = LAST;
     camLevel = LAST;
     target = LAST;
@@ -870,28 +996,19 @@ export function mountLift(root: HTMLElement) {
     }
   }
 
-  /** Scroll from the top down to the starting floor, eased, then hand over. */
+  /** Ride down from the top of the rocket to the starting floor, then hand over. */
   const arrive = async () => {
-    const to = stopFor(startAt).getBoundingClientRect().top + window.scrollY;
-    // Snapping would turn the glide into jumps from stop to stop.
-    const html = document.documentElement;
-    html.style.scrollSnapType = "none";
-    const started = performance.now();
+    rideTo(startAt, ARRIVAL_SECONDS);
     await new Promise<void>((resolve) => {
-      const step = (now: number) => {
-        const t = clamp((now - started) / (ARRIVAL_SECONDS * 1000), 0, 1);
-        // Ease in and out: the lift pulls away gently and settles at the floor.
-        const k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-        window.scrollTo({ top: to * k, behavior: "instant" });
-        if (t < 1) {
-          requestAnimationFrame(step);
+      const wait = () => {
+        if (glide) {
+          requestAnimationFrame(wait);
         } else {
           resolve();
         }
       };
-      requestAnimationFrame(step);
+      requestAnimationFrame(wait);
     });
-    html.style.scrollSnapType = "";
     window.removeEventListener("wheel", hold);
     window.removeEventListener("touchmove", hold);
     window.removeEventListener("keydown", holdKeys);
@@ -901,23 +1018,8 @@ export function mountLift(root: HTMLElement) {
     }
   };
 
-  /** Resolve once the page scroll sits on the start floor's stop. */
-  const settleScroll = async () => {
-    for (let tries = 0; tries < 30; tries += 1) {
-      stopFor(startAt).scrollIntoView({ behavior: "instant", block: "start" });
-      await new Promise(requestAnimationFrame);
-      if (Math.abs(scrollLevel() - startAt) < 0.01) {
-        return;
-      }
-    }
-  };
   const flyIn = async () => {
     await Promise.all([showRocket(), sprites, document.fonts?.ready]);
-    // Layout can shift while fonts and images land: re-pin the scroll so the
-    // lift is already at its floor when the camera arrives, not after.
-    if (!rideIn) {
-      await settleScroll();
-    }
     lastScrollAt = performance.now();
     loaded = true;
     root.dataset.loaded = "true";

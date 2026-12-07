@@ -990,3 +990,18 @@
 .perf-no-art .room-world > :not(.ship-pod, .ship-me, .ship-pod-glass) {
   visibility: hidden;
 }
+
+/* The lift page doesn't scroll: gestures ride the lift (see "The ride" in
+   lift.ts), so a phone's toolbar stays put and nothing follows a scroll
+   position handed over unevenly from another thread. */
+.ship-lift,
+.ship-lift body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  scroll-snap-type: none;
+}
+
+.ship-lift .ship-stops {
+  display: none;
+}
