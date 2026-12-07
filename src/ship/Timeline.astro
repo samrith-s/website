@@ -154,31 +154,33 @@ const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYea
         <header class="tl-detail-head">
           <div class="tl-detail-title">
             <span class="tl-logo tl-logo-big" aria-hidden="true">
-              {s.logo ? <img src={s.logo} alt="" width="28" height="28" loading="lazy" /> : s.company[0]}
+              {s.logo ? <img src={s.logo} alt="" width="40" height="40" loading="lazy" /> : s.company[0]}
             </span>
-            <h2>
-              {s.site ? (
-                <a href={s.site} target="_blank" rel="noopener">
-                  {s.company}
-                  <span class="tl-site" aria-hidden="true">↗</span>
-                </a>
-              ) : (
-                s.company
-              )}
-            </h2>
+            <div>
+              <h2>
+                {s.site ? (
+                  <a href={s.site} target="_blank" rel="noopener">
+                    {s.company}
+                    <span class="tl-site" aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  s.company
+                )}
+              </h2>
+              <p class="tl-role">{s.role}</p>
+            </div>
           </div>
-          <p class="tl-role">{s.role}</p>
           <p class="tl-meta">
             <span>{s.dates}</span>
             <span>{s.duration}</span>
             {s.place && <span>{s.place}</span>}
           </p>
         </header>
-        <ul class="tl-points">
-          {s.highlights.map((h) => (
-            <li>{h}</li>
+        <div class="tl-story">
+          {s.story.map((p) => (
+            <p>{p}</p>
           ))}
-        </ul>
+        </div>
       </article>
     ))
   }

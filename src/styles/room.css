@@ -525,17 +525,27 @@
   transition-delay: 0.35s;
 }
 
+/* Who and what on the left, when and where on the right; the story below. */
+.tl-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+
 .tl-detail-title {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .tl-logo-big {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  font-size: 14px;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  font-size: 18px;
   filter: none;
 }
 
@@ -696,10 +706,9 @@
   --enter: 40px;
   display: grid;
   grid-area: 1 / 1;
-  grid-template-columns: minmax(220px, 1fr) 2fr;
   align-content: start;
-  gap: 18px 48px;
-  padding: 28px 32px;
+  gap: 22px;
+  padding: 28px 32px 30px;
   border-radius: 18px;
   background: var(--glass);
   opacity: 0;
@@ -769,7 +778,7 @@
 }
 
 .tl-role {
-  margin: 6px 0 14px;
+  margin: 4px 0 0;
   color: var(--lamp);
   font-size: 15px;
   font-weight: 500;
@@ -778,6 +787,7 @@
 
 .tl-meta {
   display: grid;
+  flex-shrink: 0;
   gap: 4px;
   margin: 0;
   color: var(--room-muted);
@@ -785,33 +795,28 @@
   font-size: 12px;
   letter-spacing: 0.06em;
   line-height: 16px;
+  text-align: right;
   text-transform: uppercase;
 }
 
-.tl-points {
+.tl-meta span:first-child {
+  color: #d8d3c9;
+}
+
+.tl-story {
   display: grid;
   gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  padding-top: 22px;
+  border-top: 1px solid rgb(242 239 232 / 0.08);
 }
 
-.tl-points li {
-  position: relative;
-  padding-left: 22px;
+.tl-story p {
+  max-width: 76ch;
+  margin: 0;
   color: #d8d3c9;
   font-size: 16px;
-  line-height: 25px;
-}
-
-.tl-points li::before {
-  position: absolute;
-  top: 9px;
-  left: 0;
-  width: 8px;
-  height: 8px;
-  background: #5c5850;
-  content: "";
+  line-height: 26px;
+  text-wrap: pretty;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -888,13 +893,25 @@
   }
 
   .tl-detail {
-    grid-template-columns: 1fr;
     padding: 22px 20px;
   }
 
-  .tl-points li {
+  /* Phones: when and where tuck under the role, on one line. */
+  .tl-detail-head {
+    flex-direction: column;
+  }
+
+  .tl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding-left: 54px;
+    text-align: left;
+  }
+
+  .tl-story p {
     font-size: 15px;
-    line-height: 23px;
+    line-height: 24px;
   }
 }
 
