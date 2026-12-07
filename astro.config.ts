@@ -82,6 +82,8 @@ export default defineConfig({
     react(),
   ],
   output: "static",
+  // Elmo's room used to live at /companions/.
+  redirects: { "/companions": "/elmo/" },
   site: SITE,
   vite: {
     plugins: [tailwind()],

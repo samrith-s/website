@@ -108,11 +108,11 @@ export const FLOORS: readonly Floor[] = [
   },
   {
     id: "quarters",
-    path: "/#companions",
+    path: "/#elmo",
     level: "2",
     name: "Elmo",
     blurb: "Elmo and the companions",
-    href: "/companions/",
+    href: "/elmo/",
     art: {
       src: "/images/ship/room-quarters.webp",
       x: 430,
