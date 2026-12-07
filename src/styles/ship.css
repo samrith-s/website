@@ -192,14 +192,6 @@
   display: block;
 }
 
-/* While the camera or the lift moves (and on the way out of a room), the
-   rooms' little animations hold still: each of their steps would otherwise
-   redraw part of the moving ship, which is what makes phones stutter. */
-.ship[data-moving] .ship-fx *,
-.room-leaving .ship-fx * {
-  animation-play-state: paused;
-}
-
 /* Sprite sheets: plants bend back and forth through their frames. */
 .fx-sheet {
   background-repeat: no-repeat;

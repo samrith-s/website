@@ -32,14 +32,32 @@ export function startSky(sky: HTMLCanvasElement) {
   let vh = 0;
   let dpr = 1;
   let count = 0;
-  // Sized to its own box (a fixed-height stage), so a phone's toolbar
-  // sliding never reallocates the canvas.
+  /*
+   * Stars are laid out over the full screen height (100lvh) on every page,
+   * whatever the canvas's own height, so the lift and a room page put every
+   * star in the same place and the cut between them is invisible. The canvas
+   * itself is sized to its box, so a phone's toolbar sliding never
+   * reallocates it.
+   */
+  let boxW = 0;
+  let boxH = 0;
+  const fullHeight = () => {
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:fixed;top:0;left:0;width:0;height:100vh;height:100lvh;visibility:hidden";
+    document.documentElement.append(probe);
+    const h = probe.offsetHeight;
+    probe.remove();
+    return h || window.innerHeight;
+  };
   const size = () => {
-    vw = sky.clientWidth || window.innerWidth;
-    vh = sky.clientHeight || window.innerHeight;
+    boxW = sky.clientWidth || window.innerWidth;
+    boxH = sky.clientHeight || window.innerHeight;
+    vw = boxW;
+    vh = fullHeight();
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    sky.width = Math.round(vw * dpr);
-    sky.height = Math.round(vh * dpr);
+    sky.width = Math.round(boxW * dpr);
+    sky.height = Math.round(boxH * dpr);
     count = Math.round((vw * vh) / 9000);
   };
   const draw = () => {
@@ -95,8 +113,8 @@ export function startSky(sky: HTMLCanvasElement) {
   requestAnimationFrame(loop);
   window.addEventListener("resize", () => {
     if (
-      (sky.clientWidth || window.innerWidth) === vw &&
-      (sky.clientHeight || window.innerHeight) === vh
+      (sky.clientWidth || window.innerWidth) === boxW &&
+      (sky.clientHeight || window.innerHeight) === boxH
     ) {
       return;
     }

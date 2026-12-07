@@ -1,4 +1,5 @@
 import {
+  ART_PIXEL,
   averageFloorHeight as floorHeight,
   FLAMES,
   FLOORS,
@@ -74,6 +75,14 @@ const onScreenPixel = (v: number) => Math.round(v * dpr()) / dpr();
 /** A rocket-image coordinate, snapped so it lands on a screen pixel at `scale`. */
 const onPixel = (v: number, scale: number) =>
   Math.round(v * scale * dpr()) / (scale * dpr());
+/**
+ * At rest, sprites sit on whole art pixels, exactly as the room pages draw
+ * them, so the cut between the lift and a room is invisible; only while
+ * moving do they glide on screen pixels.
+ */
+const ART_GRID = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
+const place = (v: number, scale: number, moving: boolean) =>
+  moving ? onPixel(v, scale) : ART_GRID(v);
 /** How long scrolling must be still before the lift counts as arrived. */
 const SETTLE_MS = 160;
 /**
@@ -566,8 +575,13 @@ export function mountLift(root: HTMLElement) {
       writeCamera(view, camLevel);
     }
 
-    const podY = onPixel(dockLine(podLevel) - SPRITES.pod.height, view.scale);
-    const podTransform = `translate3d(${onPixel(ROCKET.tubeX - SPRITES.pod.width / 2, view.scale)}px, ${podY}px, 0)`;
+    const podMoving = Math.abs(podLevel - Math.round(podLevel)) > 1e-6;
+    const podY = place(
+      dockLine(podLevel) - SPRITES.pod.height,
+      view.scale,
+      podMoving
+    );
+    const podTransform = `translate3d(${ART_GRID(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${podY}px, 0)`;
     put(pod, "transform", podTransform);
     put(glass, "transform", podTransform);
 
@@ -580,24 +594,13 @@ export function mountLift(root: HTMLElement) {
     put(
       me,
       "transform",
-      `translate3d(${onPixel(meX - sprite.width / 2, view.scale)}px, ${onPixel(meFeet - sprite.height, view.scale)}px, 0) scaleX(${flip})`
+      `translate3d(${place(meX - sprite.width / 2, view.scale, walking || podMoving)}px, ${place(meFeet - sprite.height, view.scale, walking || podMoving)}px, 0) scaleX(${flip})`
     );
     // Glass sits over the character only while they are inside the pod.
     put(glass, "opacity", state === "inPod" ? "1" : "0");
 
     setPanel(Math.round(podLevel));
     setCard(state === "inPod" && live ? arrived : null);
-
-    // While anything moves, the little animations in the rooms hold still:
-    // each of their steps would otherwise redraw part of the moving ship.
-    const moving =
-      shotLevel !== null ||
-      walking ||
-      intro < 1 ||
-      arriving ||
-      Math.abs(target - podLevel) > 0.002 ||
-      Math.abs(podLevel - camLevel) > 0.002;
-    setData(root, "moving", moving ? "true" : null);
 
     raf = requestAnimationFrame(frame);
   }
