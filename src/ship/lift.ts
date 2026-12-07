@@ -1,5 +1,4 @@
 import {
-  ART_PIXEL,
   averageFloorHeight as floorHeight,
   FLAMES,
   FLOORS,
@@ -65,9 +64,25 @@ async function decode(src: string) {
   }
 }
 
-const onGrid = (v: number) => Math.round(v / ART_PIXEL) * ART_PIXEL;
+/**
+ * Positions land on the screen's own pixels (a third of a CSS pixel on most
+ * phones), not on whole CSS or art pixels: those are coarse enough on a
+ * phone that steady motion comes out as uneven steps, which reads as jitter.
+ */
+const dpr = () => window.devicePixelRatio || 1;
+const onScreenPixel = (v: number) => Math.round(v * dpr()) / dpr();
+/** A rocket-image coordinate, snapped so it lands on a screen pixel at `scale`. */
+const onPixel = (v: number, scale: number) =>
+  Math.round(v * scale * dpr()) / (scale * dpr());
 /** How long scrolling must be still before the lift counts as arrived. */
 const SETTLE_MS = 160;
+/**
+ * How tightly the lift follows the page's scroll, and the camera the lift
+ * (per second). The scroll is already smooth (momentum, snapping), so both
+ * stay close behind it: slower rates read as the ship lagging the finger.
+ */
+const POD_FOLLOW = 26;
+const CAMERA_FOLLOW = 18;
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
@@ -419,7 +434,9 @@ export function mountLift(root: HTMLElement) {
     }
 
     if (state === "inPod") {
-      podLevel = instant ? target : lerp(podLevel, target, ease(3.6, dt));
+      podLevel = instant
+        ? target
+        : lerp(podLevel, target, ease(POD_FOLLOW, dt));
       meX = ROCKET.tubeX;
       meFeet = podFeet(podLevel);
 
@@ -445,7 +462,9 @@ export function mountLift(root: HTMLElement) {
 
     // The camera trails the pod just enough to feel the ride, never enough to
     // lose it off screen.
-    camLevel = instant ? podLevel : lerp(camLevel, podLevel, ease(9, dt));
+    camLevel = instant
+      ? podLevel
+      : lerp(camLevel, podLevel, ease(CAMERA_FOLLOW, dt));
     camLevel = clamp(camLevel, podLevel - 0.35, podLevel + 0.35);
 
     // ── Render ──
@@ -502,8 +521,8 @@ export function mountLift(root: HTMLElement) {
       writeCamera(view, camLevel);
     }
 
-    const podY = onGrid(dockLine(podLevel) - SPRITES.pod.height);
-    const podTransform = `translate3d(${onGrid(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${podY}px, 0)`;
+    const podY = onPixel(dockLine(podLevel) - SPRITES.pod.height, view.scale);
+    const podTransform = `translate3d(${onPixel(ROCKET.tubeX - SPRITES.pod.width / 2, view.scale)}px, ${podY}px, 0)`;
     put(pod, "transform", podTransform);
     put(glass, "transform", podTransform);
 
@@ -516,7 +535,7 @@ export function mountLift(root: HTMLElement) {
     put(
       me,
       "transform",
-      `translate3d(${onGrid(meX - sprite.width / 2)}px, ${onGrid(meFeet - sprite.height)}px, 0) scaleX(${flip})`
+      `translate3d(${onPixel(meX - sprite.width / 2, view.scale)}px, ${onPixel(meFeet - sprite.height, view.scale)}px, 0) scaleX(${flip})`
     );
     // Glass sits over the character only while they are inside the pod.
     put(glass, "opacity", state === "inPod" ? "1" : "0");
@@ -594,7 +613,7 @@ export function mountLift(root: HTMLElement) {
     const roomBottom =
       view.ty + along(level, (i) => FLOORS[i].bottom) * view.scale;
     return {
-      world: `translate3d(${Math.round(view.tx)}px, ${Math.round(view.ty)}px, 0) scale(${view.scale})`,
+      world: `translate3d(${onScreenPixel(view.tx)}px, ${onScreenPixel(view.ty)}px, 0) scale(${view.scale})`,
       top: fadeScale(Math.max(110, roomTop + 24)),
       bottom: fadeScale(Math.max(110, vh - roomBottom + 24)),
     };

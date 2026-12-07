@@ -348,7 +348,9 @@ const fonts =
       const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
       const smooth = (t: number) => t * t * (3 - 2 * t);
       const smoother = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-      const grid = (v: number) => Math.round(v / walk.grid) * walk.grid;
+      // Smooth, not snapped to art pixels: on a phone those steps are coarse
+      // enough to make the walk judder (see onPixel in lift.ts).
+      const grid = (v: number) => v;
       const wait = (ms: number) =>
         new Promise<void>((resolve) => {
           window.setTimeout(resolve, ms);
@@ -381,7 +383,7 @@ const fonts =
             const tx = px - cx * scale;
             const ty = py - cy * scale;
             return {
-              world: `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${scale})`,
+              world: `translate(${Math.round(tx * devicePixelRatio) / devicePixelRatio}px, ${Math.round(ty * devicePixelRatio) / devicePixelRatio}px) scale(${scale})`,
               top: fadeScale(Math.max(110, ty + shot.top * scale + 24)),
               bottom: fadeScale(Math.max(110, vh - (ty + shot.bottom * scale) + 24)),
             };
