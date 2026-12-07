@@ -1,0 +1,601 @@
+/*
+ * An essay, in the ship's colours: black space, warm off-white words, the
+ * lamp's amber for anything you can act on. The shared prose rules (and the
+ * steps, callouts and code blocks) are written against the site's tokens, so
+ * re-pointing the tokens here re-themes all of them at once.
+ */
+
+html.essay-site {
+  --paper: #000;
+  --paper-raised: #0e0e11;
+  --ink: #f2efe8;
+  --ink-soft: #cdc8be;
+  --muted: #8f8a82;
+  --line: rgb(242 239 232 / 0.1);
+  --clay: #ffb547;
+  --clay-soft: #ffc66e;
+  --ochre: #ffb547;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --essay-measure: 680px;
+  /* Room for the fixed header when jumping to a heading. */
+  scroll-padding-top: 110px;
+}
+
+.essay-site ::selection {
+  background: rgb(255 181 71 / 0.85);
+  color: #000;
+}
+
+.essay-skip {
+  position: absolute;
+  top: -60px;
+  left: 16px;
+  z-index: 30;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--hull);
+  color: #000;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.essay-skip:focus-visible {
+  top: 16px;
+}
+
+/* ── Chrome: progress, vignette, header ─────────────────────────────────── */
+
+/* How far through you are: a thin lamp-coloured line along the top. */
+.essay-progress {
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--lamp);
+  transform-origin: 0 50%;
+  scale: 0 1;
+  animation: essay-progress linear both;
+  animation-timeline: scroll(root block);
+}
+
+@supports not (animation-timeline: scroll()) {
+  .essay-progress {
+    display: none;
+  }
+}
+
+@keyframes essay-progress {
+  to {
+    scale: 1 1;
+  }
+}
+
+/* The words slip under the header into black, as on the room pages. */
+.essay-vignette {
+  position: fixed;
+  z-index: 5;
+  inset: 0 0 auto;
+  height: clamp(96px, 11vw, 124px);
+  /* Solid behind the header itself, then a short fade. */
+  background: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 52%,
+    rgb(0 0 0 / 0.7) 72%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.essay-crumb {
+  color: var(--hull);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.essay-crumb:hover,
+.essay-crumb:focus-visible {
+  color: var(--lamp);
+}
+
+.room-crumbs .crumbs-sep {
+  margin: 0 8px;
+}
+
+/*
+ * The header sits on solid black here (see the vignette), so the pill's blur
+ * would only cost a redraw of the moving text behind it on every frame.
+ */
+.essay-site .room-crumbs {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(24 24 26);
+}
+
+/* ── The page ──────────────────────────────────────────────────────────── */
+
+.essay {
+  --gutter: clamp(20px, 4vw, 48px);
+  padding: clamp(112px, 14vw, 168px) var(--gutter) 120px;
+}
+
+.essay-head,
+.essay-foot {
+  max-width: var(--essay-measure);
+  margin-inline: auto;
+}
+
+.essay-head > * {
+  animation: essay-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.essay-head h1 {
+  animation-delay: 0.05s;
+}
+
+.essay-standfirst {
+  animation-delay: 0.1s;
+}
+
+/* The essay itself follows the title up, a beat later. */
+.essay-body {
+  animation: essay-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.18s both;
+}
+
+@keyframes essay-rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+.essay-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-family: var(--font-label);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.essay-kicker > * + *::before {
+  content: "·";
+  margin: 0 10px;
+  color: rgb(242 239 232 / 0.3);
+}
+
+.essay-kicker time:first-child {
+  color: var(--lamp);
+}
+
+.essay-head h1 {
+  margin: 0;
+  color: var(--hull);
+  font-size: clamp(38px, 5.4vw, 60px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.essay-standfirst {
+  margin: 22px 0 0;
+  color: var(--hull-soft);
+  font-size: clamp(19px, 1.9vw, 22px);
+  letter-spacing: -0.012em;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* The column, with the contents list in the margin beside it on wide screens. */
+.essay-body {
+  display: grid;
+  grid-template-columns: 1fr min(var(--essay-measure), 100%) 1fr;
+  margin-top: clamp(48px, 6vw, 72px);
+}
+
+.essay-prose {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
+/*
+ * The contents as a lift shaft: each section is a floor on the rail, and a
+ * lit pod rides it as you read, gliding between floors with your scroll.
+ * The rail behind the pod fills in with the lamp's light.
+ */
+.essay-toc {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  .essay-toc {
+    position: sticky;
+    top: 132px;
+    grid-column: 3;
+    grid-row: 1;
+    display: block;
+    align-self: start;
+    max-width: 250px;
+    margin-left: 64px;
+  }
+}
+
+.essay-toc > p {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.toc-shaft {
+  position: relative;
+  padding-left: 26px;
+}
+
+/* The rail, and its lit part above the pod. */
+.toc-rail,
+.toc-trail {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+}
+
+.toc-rail {
+  bottom: 0;
+  background: rgb(242 239 232 / 0.1);
+}
+
+.toc-trail {
+  bottom: 0;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  background: linear-gradient(
+    to bottom,
+    rgb(255 181 71 / 0.15),
+    rgb(255 181 71 / 0.6)
+  );
+}
+
+/* The pod: a lit capsule, centred on the rail. */
+.toc-pod {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--lamp);
+  box-shadow:
+    0 0 0 3px rgb(0 0 0),
+    0 0 14px 2px rgb(255 181 71 / 0.55);
+  will-change: transform;
+}
+
+.toc-pod::after {
+  /* Its window. */
+  content: "";
+  position: absolute;
+  inset: 3px 3px 5px;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.essay-toc ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.essay-toc li {
+  position: relative;
+}
+
+/* Each floor's mark on the rail: sections long, subsections short. */
+.essay-toc li::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: -21px;
+  width: 7px;
+  height: 2px;
+  background: rgb(242 239 232 / 0.22);
+  transition: background-color 0.3s ease;
+}
+
+.essay-toc li[data-depth="3"]::before {
+  left: -20px;
+  width: 4px;
+}
+
+.essay-toc li[data-passed]::before {
+  background: rgb(255 181 71 / 0.6);
+}
+
+.essay-toc a {
+  display: flex;
+  gap: 10px;
+  padding: 5px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-decoration: none;
+  transition: color 0.3s ease;
+}
+
+.toc-num {
+  flex-shrink: 0;
+  min-width: 18px;
+  color: rgb(242 239 232 / 0.3);
+  font-family: var(--font-label);
+  font-size: 11px;
+  transition: color 0.3s ease;
+}
+
+.essay-toc li[data-depth="3"] a {
+  padding-left: 28px;
+  font-size: 12.5px;
+}
+
+.essay-toc a:hover {
+  color: var(--hull);
+}
+
+.essay-toc a[aria-current] {
+  color: var(--hull);
+}
+
+.essay-toc a[aria-current] .toc-num {
+  color: var(--lamp);
+}
+
+/* ── The words ─────────────────────────────────────────────────────────── */
+
+.essay-prose {
+  color: var(--ink-soft);
+  font-size: 18px;
+  line-height: 1.75;
+  letter-spacing: -0.006em;
+}
+
+/* Paragraph rhythm (set here: the ship's resets beat the shared prose layer). */
+.essay-prose > * + * {
+  margin-top: 1.2em;
+}
+
+.essay-prose > :first-child {
+  margin-top: 0;
+}
+
+.essay-prose li + li {
+  margin-top: 0.45em;
+}
+
+.essay-prose :is(h2, h3, h4) {
+  color: var(--hull);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.essay-prose h2 {
+  margin-top: 2.4em;
+  font-size: 28px;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+/* The old dot hung off the left edge, and was clipped on phones. */
+.essay-prose h2::before {
+  content: none;
+}
+
+.essay-prose h3 {
+  margin-top: 2em;
+  font-size: 21px;
+  letter-spacing: -0.018em;
+  line-height: 1.3;
+}
+
+.essay-prose h4 {
+  font-size: 18px;
+}
+
+.essay-prose a {
+  color: var(--hull);
+  text-decoration-color: rgb(255 181 71 / 0.5);
+}
+
+.essay-prose a:hover {
+  color: var(--lamp);
+  text-decoration-color: var(--lamp);
+}
+
+/* Pixel bullets: little squares, like the ship's lights. */
+.essay-prose ul > li::before {
+  top: 0.72em;
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+  background: rgb(255 181 71 / 0.75);
+}
+
+.essay-prose ol > li::marker {
+  color: var(--lamp);
+  font-family: var(--font-label);
+  font-size: 0.82em;
+}
+
+.essay-prose li::marker,
+.essay-prose li {
+  padding-left: 2px;
+}
+
+.essay-prose blockquote {
+  margin-block: 2.2em;
+  padding: 4px 0 4px 24px;
+  border-left: 2px solid var(--lamp);
+  color: var(--hull);
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.45;
+}
+
+.essay-prose :is(p, li, td, th, figcaption, blockquote) code {
+  padding: 0.1em 0.36em;
+  border-radius: 5px;
+  background: rgb(242 239 232 / 0.08);
+  color: var(--hull);
+  font-family: var(--font-label);
+  font-size: 0.84em;
+}
+
+.essay-prose img {
+  border-color: var(--line);
+  border-radius: 14px;
+}
+
+.essay-prose hr {
+  height: 0;
+  margin-block: 3.2em;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.essay-prose strong {
+  color: var(--hull);
+}
+
+/* ── After the end ─────────────────────────────────────────────────────── */
+
+.essay-foot {
+  margin-top: clamp(72px, 9vw, 112px);
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+
+/* Newer on the left, older on the right, each in its own half. */
+.essay-more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.essay-next[data-dir="older"] {
+  grid-column: 2;
+}
+
+.essay-next {
+  display: grid;
+  gap: 6px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.essay-next[data-dir="older"] {
+  text-align: right;
+}
+
+.essay-next:hover,
+.essay-next:focus-visible {
+  border-color: rgb(255 181 71 / 0.4);
+  background: rgb(255 181 71 / 0.05);
+}
+
+.essay-more-label,
+.essay-more-date {
+  color: var(--muted);
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.essay-next:hover .essay-more-label {
+  color: var(--lamp);
+}
+
+.essay-more-title {
+  color: var(--hull);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.essay-all {
+  display: inline-block;
+  margin-top: 28px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.essay-all::before {
+  content: "← ";
+}
+
+.essay-all:hover {
+  color: var(--hull);
+}
+
+/* ── Phones ────────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .essay-prose {
+    font-size: 17px;
+    line-height: 1.7;
+  }
+
+  .essay-prose h2 {
+    font-size: 24px;
+  }
+
+  .essay-prose h3 {
+    font-size: 19px;
+  }
+
+  .essay-prose blockquote {
+    padding-left: 18px;
+    font-size: 19px;
+  }
+
+  .essay-more {
+    grid-template-columns: 1fr;
+  }
+
+  .essay-next[data-dir="older"] {
+    grid-column: 1;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .essay-head > *,
+  .essay-body {
+    animation: none;
+  }
+}

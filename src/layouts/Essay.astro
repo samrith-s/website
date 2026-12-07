@@ -1,0 +1,262 @@
+---
+/**
+ * One essay, in the ship's own look: the rooms' header (with the way back to
+ * the Essays room), a single comfortable column, and a contents list beside
+ * it on wide screens.
+ */
+import type { MarkdownHeading } from "astro";
+import BaseHead from "@/components/BaseHead.astro";
+import Logo from "@/components/Logo.astro";
+import { SITE_TITLE } from "@/consts";
+import "@/styles/ship.css";
+import "@/styles/room.css";
+import "@/styles/essay.css";
+
+type Neighbour = { title: string; href: string; date: Date };
+
+type Props = {
+  title: string;
+  description?: string;
+  pubDate: Date;
+  updatedDate?: Date;
+  readingTime?: string;
+  headings: MarkdownHeading[];
+  newer?: Neighbour;
+  older?: Neighbour;
+};
+
+const { title, description, pubDate, updatedDate, readingTime, headings, newer, older } =
+  Astro.props;
+
+const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const date = (d: Date) => fmt.format(d).replace("Sept", "Sep");
+// The contents list: sections and their subsections, when there's enough to list.
+const contents = headings.filter((h) => h.depth === 2 || h.depth === 3);
+// Sections are numbered like floors; subsections sit between them unnumbered.
+const floors = contents.filter((h) => h.depth === 2);
+const fonts = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap";
+---
+
+<!doctype html>
+<html lang="en" class="dark ship-site room-site essay-site">
+  <head>
+    <BaseHead title={`${title} · ${SITE_TITLE}`} description={description} colorScheme="dark" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href={fonts} rel="stylesheet" />
+  </head>
+  <body>
+    <a href="#essay" class="essay-skip">Skip to the essay</a>
+    <div class="essay-progress" aria-hidden="true"></div>
+    <div class="essay-vignette" aria-hidden="true"></div>
+
+    <header class="room-header">
+      <a class="ship-name" href="/">
+        <Logo />
+        <span>{SITE_TITLE}</span>
+      </a>
+      <nav class="room-crumbs" aria-label="Breadcrumb">
+        <a class="room-back crumbs-ship" href="/#essays" title="Back to the lift">Ship</a>
+        <span class="crumbs-sep" aria-hidden="true">/</span>
+        <a class="essay-crumb" href="/essays/">Essays</a>
+      </nav>
+    </header>
+
+    <main class="essay" id="essay">
+      <article>
+        <header class="essay-head">
+          <p class="essay-kicker">
+            <time datetime={pubDate.toISOString()}>{date(pubDate)}</time>
+            {readingTime && <span>{readingTime}</span>}
+            {
+              updatedDate && (
+                <span>
+                  Updated <time datetime={updatedDate.toISOString()}>{date(updatedDate)}</time>
+                </span>
+              )
+            }
+          </p>
+          <h1>{title}</h1>
+          {description && <p class="essay-standfirst">{description}</p>}
+        </header>
+
+
+        <div class="essay-body">
+          {
+            contents.length > 1 && (
+              <nav class="essay-toc" aria-labelledby="essay-toc-label">
+                <p id="essay-toc-label">In this essay</p>
+                <div class="toc-shaft">
+                  <span class="toc-rail" aria-hidden="true" />
+                  <span class="toc-trail" aria-hidden="true" />
+                  <span class="toc-pod" aria-hidden="true" />
+                  <ol>
+                    {contents.map((h) => (
+                      <li data-depth={h.depth}>
+                        <a href={`#${h.slug}`}>
+                          {h.depth === 2 && <span class="toc-num">{String(floors.indexOf(h) + 1).padStart(2, "0")}</span>}
+                          <span>{h.text}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </nav>
+            )
+          }
+          <div class="prose essay-prose">
+            <slot />
+          </div>
+        </div>
+
+        <footer class="essay-foot">
+          {
+            (newer || older) && (
+              <nav class="essay-more" aria-label="More essays">
+                {newer && (
+                  <a href={newer.href} class="essay-next" data-dir="newer">
+                    <span class="essay-more-label">← Newer</span>
+                    <span class="essay-more-title">{newer.title}</span>
+                    <span class="essay-more-date">{date(newer.date)}</span>
+                  </a>
+                )}
+                {older && (
+                  <a href={older.href} class="essay-next" data-dir="older">
+                    <span class="essay-more-label">Older →</span>
+                    <span class="essay-more-title">{older.title}</span>
+                    <span class="essay-more-date">{date(older.date)}</span>
+                  </a>
+                )}
+              </nav>
+            )
+          }
+          <a class="essay-all" href="/essays/">All essays</a>
+        </footer>
+      </article>
+    </main>
+
+    <script>
+      /*
+       * The pod rides the rail with your reading: between two floors it sits
+       * as far along as you are between those two headings, so it glides with
+       * the scroll rather than jumping section to section.
+       *
+       * Scrolling only reads scrollY: every position is measured up front (and
+       * again when the page's size changes), and the pod and its trail move by
+       * transform alone, so following along costs the scroll nothing.
+       */
+      const toc = document.querySelector<HTMLElement>(".essay-toc");
+      const shaft = toc?.querySelector<HTMLElement>(".toc-shaft");
+      const pod = shaft?.querySelector<HTMLElement>(".toc-pod");
+      const trail = shaft?.querySelector<HTMLElement>(".toc-trail");
+      if (toc && shaft && pod && trail) {
+        const items = [...toc.querySelectorAll<HTMLLIElement>("li")];
+        const links = items.map((item) => item.querySelector("a"));
+        const sections = links.map((link) =>
+          document.querySelector<HTMLElement>(`#${CSS.escape(decodeURIComponent(link?.hash.slice(1) ?? ""))}`),
+        );
+        const still = matchMedia("(prefers-reduced-motion: reduce)");
+        let tops: number[] = [];
+        let marks: number[] = [];
+        let end = 0;
+        let rail = 1;
+        let view = innerHeight;
+        let shown = 0;
+        let target = 0;
+        let current = -2;
+        let ticking = false;
+
+        /** Where everything is: headings on the page, floors on the rail. */
+        const layout = () => {
+          view = innerHeight;
+          tops = sections.map((el) => (el ? el.getBoundingClientRect().top + scrollY : 0));
+          marks = items.map((item) => item.offsetTop + 14);
+          end = document.documentElement.scrollHeight - view * 0.7;
+          rail = shaft.offsetHeight || 1;
+        };
+
+        const place = () => {
+          const line = scrollY + view * 0.3;
+          let index = -1;
+          for (const [i, top] of tops.entries()) {
+            if (top <= line) {
+              index = i;
+            }
+          }
+          if (index === -1) {
+            [target] = marks;
+          } else {
+            const from = tops[index];
+            const to = index + 1 < tops.length ? tops[index + 1] : end;
+            const next = index + 1 < marks.length ? marks[index + 1] : rail;
+            const k = Math.min(1, Math.max(0, (line - from) / Math.max(1, to - from)));
+            target = marks[index] + (next - marks[index]) * k;
+          }
+          if (index !== current) {
+            current = index;
+            for (const [i, item] of items.entries()) {
+              item.toggleAttribute("data-passed", i <= index);
+              if (i === index) {
+                links[i]?.setAttribute("aria-current", "location");
+              } else {
+                links[i]?.removeAttribute("aria-current");
+              }
+            }
+          }
+        };
+
+        const draw = (y: number) => {
+          pod.style.transform = `translate3d(0, ${(y - 8).toFixed(1)}px, 0)`;
+          trail.style.transform = `scaleY(${(y / rail).toFixed(4)})`;
+        };
+
+        // Eased toward its place each frame, so even a jump arrives smoothly.
+        const frame = () => {
+          shown = still.matches ? target : shown + (target - shown) * 0.2;
+          if (Math.abs(target - shown) < 0.3) {
+            shown = target;
+          }
+          draw(shown);
+          if (shown === target) {
+            ticking = false;
+          } else {
+            requestAnimationFrame(frame);
+          }
+        };
+        const update = () => {
+          place();
+          if (!ticking) {
+            ticking = true;
+            requestAnimationFrame(frame);
+          }
+        };
+        const relayout = () => {
+          layout();
+          update();
+        };
+
+        layout();
+        place();
+        shown = target;
+        draw(shown);
+        addEventListener("scroll", update, { passive: true });
+        addEventListener("resize", relayout);
+        // Fonts, images and code blocks settling change where the headings are.
+        new ResizeObserver(relayout).observe(document.body);
+
+        // Riding to a floor: a smooth trip, unless motion is turned down.
+        for (const [i, link] of links.entries()) {
+          link?.addEventListener("click", (event) => {
+            const section = sections[i];
+            if (!section) {
+              return;
+            }
+            event.preventDefault();
+            section.scrollIntoView({ behavior: still.matches ? "auto" : "smooth" });
+            history.replaceState(history.state, "", link.hash);
+          });
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -1,28 +1,41 @@
 ---
 import { getCollection, render } from "astro:content";
-import { isPublishedPost } from "@/utils/posts";
-import BlogPost from "@/layouts/BlogPost.astro";
-import { calculateReadingTime } from "@/utils/calculate-reading-time";
 import type { CollectionEntry } from "astro:content";
+import Essay from "@/layouts/Essay.astro";
+import { calculateReadingTime } from "@/utils/calculate-reading-time";
+import { isPublishedPost } from "@/utils/posts";
 
 type Props = {
   post: CollectionEntry<"blog">;
+  newer?: CollectionEntry<"blog">;
+  older?: CollectionEntry<"blog">;
 };
 
 export async function getStaticPaths() {
-  const posts = await getCollection("blog", isPublishedPost);
+  const posts = (await getCollection("blog", isPublishedPost)).toSorted(
+    (a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime(),
+  );
 
-  return posts.map((post) => ({
+  return posts.map((post, i) => ({
     params: { slug: post.id },
-    props: { post },
+    // Its neighbours in time, for "keep reading" at the end.
+    props: { post, newer: posts[i - 1], older: posts[i + 1] },
   }));
 }
 
-const { post } = Astro.props;
-const { Content } = await render(post);
+const { post, newer, older } = Astro.props;
+const { Content, headings } = await render(post);
 const readingTime = calculateReadingTime(post.body ?? "");
+const neighbour = (entry?: CollectionEntry<"blog">) =>
+  entry && { title: entry.data.title, href: `/blog/${entry.id}/`, date: entry.data.pubDate };
 ---
 
-<BlogPost {...post.data} readingTime={readingTime}>
+<Essay
+  {...post.data}
+  readingTime={readingTime}
+  headings={headings}
+  newer={neighbour(newer)}
+  older={neighbour(older)}
+>
   <Content />
-</BlogPost>
+</Essay>
