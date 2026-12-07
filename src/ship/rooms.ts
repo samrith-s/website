@@ -64,7 +64,7 @@ export const ROOMS: Record<string, Room> = {
   greenhouse: {
     title: "Nature",
     intro:
-      "Green things, growing slowly in the light. Photos I've taken over the years.",
+      "Things, changing around us slowly. Photos I've taken over the years.",
     listLabel: "Photographs",
     gallery: "nature",
     items: [],
