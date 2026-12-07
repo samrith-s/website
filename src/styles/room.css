@@ -1026,6 +1026,17 @@
   break-inside: avoid;
 }
 
+/* Laid out by script (see Gallery.astro): masonry that reads across. */
+.room-list ul.gallery-wall[data-masonry] {
+  position: relative;
+  columns: auto;
+}
+
+.gallery-wall[data-masonry] li {
+  position: absolute;
+  margin: 0;
+}
+
 .gallery-photo {
   position: relative;
   display: block;

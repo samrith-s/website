@@ -293,6 +293,55 @@ const photos = await Promise.all(
     }
   };
 
+  /*
+   * Lays the wall out as masonry that reads across: each photo, newest first,
+   * goes into whichever column is shortest so far. (CSS columns would fill
+   * one column top to bottom before the next, scattering the dates.) The
+   * page order is untouched, so the viewer still steps through by date.
+   * Without script, the CSS columns stay as the fallback.
+   */
+  const phone = matchMedia("(max-width: 640px)");
+  const COLUMN_MIN = 240;
+  const layWall = (wall: HTMLElement) => {
+    const items = [...wall.children] as HTMLElement[];
+    const style = getComputedStyle(wall);
+    const gap = Number.parseFloat(style.columnGap) || 14;
+    const width = wall.clientWidth;
+    const most = Number.parseInt(style.getPropertyValue("--cols"), 10) || 4;
+    const cols = phone.matches
+      ? 2
+      : Math.max(1, Math.min(most, Math.floor((width + gap) / (COLUMN_MIN + gap))));
+    const colWidth = (width - gap * (cols - 1)) / cols;
+    const heights: number[] = Array.from({ length: cols }, () => 0);
+    for (const item of items) {
+      const photo = item.querySelector<HTMLElement>(".gallery-photo");
+      const ratio = Number(photo?.dataset.h) / Number(photo?.dataset.w) || 1;
+      let col = 0;
+      for (let c = 1; c < cols; c += 1) {
+        if (heights[c] < heights[col] - 1) {
+          col = c;
+        }
+      }
+      item.style.left = `${col * (colWidth + gap)}px`;
+      item.style.top = `${heights[col]}px`;
+      item.style.width = `${colWidth}px`;
+      heights[col] += colWidth * ratio + gap;
+    }
+    wall.style.height = `${Math.max(0, Math.max(...heights) - gap)}px`;
+    wall.dataset.masonry = "";
+  };
+
+  for (const wall of document.querySelectorAll<HTMLElement>(".gallery-wall")) {
+    let lastWidth = -1;
+    new ResizeObserver(() => {
+      if (wall.clientWidth !== lastWidth) {
+        lastWidth = wall.clientWidth;
+        layWall(wall);
+      }
+    }).observe(wall);
+    layWall(wall);
+  }
+
   for (const gallery of document.querySelectorAll<HTMLElement>(".room-gallery")) {
     mountGallery(gallery);
   }
