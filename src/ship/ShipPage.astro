@@ -312,9 +312,11 @@ const shots = Object.fromEntries(
 
     <script>
       import { mountLift } from "@/ship/lift";
+      import { mountPerf } from "@/ship/perf";
 
       const root = document.querySelector<HTMLElement>(".ship");
       if (root) {mountLift(root);}
+      mountPerf();
     </script>
   </body>
 </html>
