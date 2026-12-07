@@ -82,7 +82,11 @@ const SETTLE_MS = 160;
  * stay close behind it: slower rates read as the ship lagging the finger.
  */
 const POD_FOLLOW = 26;
-const CAMERA_FOLLOW = 18;
+/** One floor's ride: slow and deliberate, like a real lift. */
+const RIDE_SECONDS = 1.25;
+/** Added for each further floor on a longer trip (up to five). */
+const RIDE_EXTRA_SECONDS = 0.3;
+const CAMERA_FOLLOW = 9;
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
@@ -260,7 +264,9 @@ export function mountLift(root: HTMLElement) {
       from,
       to,
       start: now,
-      seconds: seconds ?? 0.55 + 0.14 * Math.min(distance - 1, 5),
+      seconds:
+        seconds ??
+        RIDE_SECONDS + RIDE_EXTRA_SECONDS * Math.min(distance - 1, 5),
       out: glide !== null,
     };
   }
