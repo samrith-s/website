@@ -4,8 +4,6 @@
  */
 
 .room-site {
-  /* Rooms scroll freely; only the lift snaps from stop to stop. */
-  scroll-snap-type: none;
   --room-bg: #000;
   --room-muted: #8f8a82;
   --glass: rgb(14 16 24 / 0.55);

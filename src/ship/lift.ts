@@ -138,17 +138,9 @@ export function mountLift(root: HTMLElement) {
   const cardBlurb = root.querySelector<HTMLElement>("[data-card-blurb]");
   const cardLink = root.querySelector<HTMLAnchorElement>("[data-card-link]");
   const cardHint = root.querySelector<HTMLElement>("[data-card-hint]");
-  const stops = [...root.querySelectorAll<HTMLElement>(".ship-stop")];
   const fadeTop = root.querySelector<HTMLElement>(".ship-fade-top");
   const fadeBottom = root.querySelector<HTMLElement>(".ship-fade-bottom");
-  if (
-    !worldEl ||
-    !podEl ||
-    !meEl ||
-    !glassEl ||
-    !cardEl ||
-    stops.length !== FLOORS.length
-  ) {
+  if (!worldEl || !podEl || !meEl || !glassEl || !cardEl) {
     return;
   }
   // Re-bound so the functions below see them as found.

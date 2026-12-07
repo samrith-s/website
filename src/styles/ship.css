@@ -15,7 +15,6 @@
 
   background: var(--space);
   color-scheme: dark;
-  scroll-snap-type: y mandatory;
   /* A quiet scrollbar: a thin hull-coloured thumb, no track. */
   scrollbar-color: rgb(242 239 232 / 0.22) transparent;
   scrollbar-width: thin;
@@ -851,21 +850,6 @@
   color: var(--hull);
 }
 
-/* ── Scroll track ──────────────────────────────────────────────────────── */
-
-.ship-stop {
-  height: 100vh;
-  height: 100svh;
-  scroll-snap-align: start;
-}
-
-/* The airlock, at the very bottom: a full large-viewport screen, so the
-   page can scroll exactly to it whether the toolbar is showing or not. */
-.ship-stop:last-child {
-  height: 100vh;
-  height: 100lvh;
-}
-
 /* ── Accessibility ─────────────────────────────────────────────────────── */
 
 .ship-skip,
@@ -949,48 +933,6 @@
   }
 }
 
-/* ── ?perf: the on-phone frame-rate readout (see perf.ts) ──────────────── */
-
-.perf-panel {
-  position: fixed;
-  z-index: 100;
-  top: max(8px, env(safe-area-inset-top));
-  left: 8px;
-  display: grid;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.85);
-  color: #fff;
-  font: 12px/1.3 var(--font-label, monospace);
-}
-
-.perf-panel p {
-  margin: 0 0 2px;
-  color: #ffb547;
-}
-
-.perf-panel button {
-  padding: 4px 6px;
-  border: 1px solid rgb(255 255 255 / 0.2);
-  border-radius: 6px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.perf-no-fx .ship-fx,
-.perf-no-sky .ship-stars,
-.perf-no-fade .ship-fade {
-  display: none;
-}
-
-.perf-no-art .ship-world > :not(.ship-pod, .ship-me, .ship-pod-glass),
-.perf-no-art .room-world > :not(.ship-pod, .ship-me, .ship-pod-glass) {
-  visibility: hidden;
-}
-
 /* The lift page doesn't scroll: gestures ride the lift (see "The ride" in
    lift.ts), so a phone's toolbar stays put and nothing follows a scroll
    position handed over unevenly from another thread. */
@@ -999,9 +941,4 @@
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  scroll-snap-type: none;
-}
-
-.ship-lift .ship-stops {
-  display: none;
 }

@@ -18,7 +18,7 @@ const here = FLOORS[start];
 const description =
   "Ride the lift through Samrith Shankar’s little rocket: a library, a workshop, a greenhouse and more.";
 
-// Stops are laid out top to bottom; the lift starts at the bottom.
+// The rooms, top of the rocket first (for the directory of links).
 const stops = FLOORS.toReversed();
 const fonts =
   "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap";
@@ -289,12 +289,6 @@ const shots = Object.fromEntries(
         </span>
       </div>
 
-      <div class="ship-stops">
-        {stops.map((floor) => (
-          <section class="ship-stop" id={floor.path.split("#")[1]} data-floor={floor.id} aria-label={floor.name} />
-        ))}
-      </div>
-
       <nav class="ship-directory" id="rooms" aria-label="Rooms">
         <ul>
           {stops.map((floor) =>
@@ -312,11 +306,9 @@ const shots = Object.fromEntries(
 
     <script>
       import { mountLift } from "@/ship/lift";
-      import { mountPerf } from "@/ship/perf";
 
       const root = document.querySelector<HTMLElement>(".ship");
       if (root) {mountLift(root);}
-      mountPerf();
     </script>
   </body>
 </html>
