@@ -8,7 +8,7 @@ import {
   SPRITES,
   TUBE_FRONT,
 } from "./floors";
-import { frameRoom, ROOMS, shotFor } from "./rooms";
+import { fadeScale, frameRoom, ROOMS, screenHeight, shotFor } from "./rooms";
 
 /**
  * The lift.
@@ -120,6 +120,8 @@ export function mountLift(root: HTMLElement) {
   const cardLink = root.querySelector<HTMLAnchorElement>("[data-card-link]");
   const cardHint = root.querySelector<HTMLElement>("[data-card-hint]");
   const stops = [...root.querySelectorAll<HTMLElement>(".ship-stop")];
+  const fadeTop = root.querySelector<HTMLElement>(".ship-fade-top");
+  const fadeBottom = root.querySelector<HTMLElement>(".ship-fade-bottom");
   if (
     !worldEl ||
     !podEl ||
@@ -151,7 +153,7 @@ export function mountLift(root: HTMLElement) {
 
   function measure() {
     vw = window.innerWidth;
-    vh = window.innerHeight;
+    vh = screenHeight();
     // One floor fills about half the screen, but the rooms and the lift tube
     // never run off the sides on narrow screens, and the art is never blown
     // up past MAX_SCALE: bigger screens see more rocket, not bigger pixels.
@@ -187,12 +189,17 @@ export function mountLift(root: HTMLElement) {
 
   // ── Scroll → target level ─────────────────────────────────────────────
   // Stops run top (bridge) to bottom (airlock); level 0 is the bottom.
+  /**
+   * Each stop is one small-viewport screen tall (the last one a large-
+   * viewport screen, so the very bottom is reachable either way), so the
+   * level follows the scroll alone, whatever the toolbar is doing.
+   */
   function scrollLevel() {
-    const max = document.documentElement.scrollHeight - vh;
-    if (max <= 0) {
+    const stop = stops[0].offsetHeight;
+    if (stop <= 0) {
       return 0;
     }
-    return clamp(((max - window.scrollY) / max) * LAST, 0, LAST);
+    return clamp(LAST - window.scrollY / stop, 0, LAST);
   }
 
   function stopFor(level: number) {
@@ -252,6 +259,15 @@ export function mountLift(root: HTMLElement) {
   let shotSeconds = ROOM_SHOT_SECONDS;
   /** The camera move into a room, under way while the character walks in. */
   let shotIn: Promise<void> | null = null;
+  /**
+   * The room shot runs as Web Animations on the camera and the fades, not as
+   * a style per frame: phones then glide it on the GPU instead of redrawing
+   * the whole ship at every step of the zoom. The frame loop follows its
+   * clock, and only walks the character.
+   */
+  let shotAnims: Animation[] = [];
+  let shotFrom = 0;
+  let shotAnimTarget = -1;
 
   /** The room page's framing of a floor (see `frameRoom`). */
   function roomShot(level: number) {
@@ -442,82 +458,257 @@ export function mountLift(root: HTMLElement) {
       }
     }
     const cam = camera(camLevel);
-    let { scale } = cam;
-    let tx = vw / 2 - ROCKET.bodyCenterX * scale;
-    let ty = vh * cam.focusY - cam.focus * scale;
+    const base = {
+      scale: cam.scale,
+      tx: vw / 2 - ROCKET.bodyCenterX * cam.scale,
+      ty: vh * cam.focusY - cam.focus * cam.scale,
+    };
+    let view = base;
 
     // Blend toward a room page's close-up (see "Room shot").
     if (shotLevel !== null) {
-      const step = instant ? 1 : dt / shotSeconds;
-      shot =
-        shotTarget > shot
-          ? Math.min(shotTarget, shot + step)
-          : Math.max(shotTarget, shot - step);
       const close = roomShot(shotLevel);
+      if (close && !instant && shotAnimTarget !== shotTarget) {
+        startShotAnimation(base, close);
+      }
+      const running = shotAnims[0];
+      if (running && shotAnimTarget === shotTarget) {
+        const duration = Number(running.effect?.getTiming().duration) || 1;
+        const t = clamp(Number(running.currentTime ?? 0) / duration, 0, 1);
+        shot = lerp(shotFrom, shotTarget, t);
+      } else {
+        const step = instant ? 1 : dt / shotSeconds;
+        shot =
+          shotTarget > shot
+            ? Math.min(shotTarget, shot + step)
+            : Math.max(shotTarget, shot - step);
+      }
       if (close) {
-        // Ease in and out, zooming in log space so the speed feels even.
-        const k = shot * shot * shot * (shot * (shot * 6 - 15) + 10);
-        const s0 = scale;
-        scale = Math.exp(lerp(Math.log(s0), Math.log(close.scale), k));
-        // Zoom about the camera's own focus point, so it reads as one push in.
-        const px = vw / 2;
-        const py = vh * focusY;
-        const cx = lerp((px - tx) / s0, (px - close.tx) / close.scale, k);
-        const cy = lerp((py - ty) / s0, (py - close.ty) / close.scale, k);
-        tx = px - cx * scale;
-        ty = py - cy * scale;
+        view = shotView(base, close, shot);
       }
       if (shot === shotTarget) {
         if (shot === 0) {
           shotLevel = null;
           delete root.dataset.shot;
         }
+        // Hand the final frame back to plain styles, then drop the animations.
+        writeCamera(view, camLevel, true);
+        stopShotAnimation();
         shotDone?.();
         shotDone = null;
       }
     }
-    world.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0) scale(${scale})`;
+    if (shotAnims.length === 0) {
+      writeCamera(view, camLevel);
+    }
 
     const podY = onGrid(dockLine(podLevel) - SPRITES.pod.height);
     const podTransform = `translate3d(${onGrid(ROCKET.tubeX - SPRITES.pod.width / 2)}px, ${podY}px, 0)`;
-    pod.style.transform = podTransform;
-    glass.style.transform = podTransform;
+    put(pod, "transform", podTransform);
+    put(glass, "transform", podTransform);
 
     const walking = state === "exiting" || state === "boarding";
     const sprite = SPRITES.walk; // the container is sized to the walk frame
-    me.dataset.pose = walking ? "walk" : "idle";
-    me.dataset.out = state === "inPod" ? "false" : "true";
+    setData(me, "pose", walking ? "walk" : "idle");
+    setData(me, "out", state === "inPod" ? "false" : "true");
     // The walk sheet faces left; mirror it when heading back to the lift.
     const flip = walking && walkTo > walkFrom ? -1 : 1;
-    me.style.transform = `translate3d(${onGrid(meX - sprite.width / 2)}px, ${onGrid(meFeet - sprite.height)}px, 0) scaleX(${flip})`;
+    put(
+      me,
+      "transform",
+      `translate3d(${onGrid(meX - sprite.width / 2)}px, ${onGrid(meFeet - sprite.height)}px, 0) scaleX(${flip})`
+    );
     // Glass sits over the character only while they are inside the pod.
-    glass.style.opacity = state === "inPod" ? "1" : "0";
+    put(glass, "opacity", state === "inPod" ? "1" : "0");
 
     setPanel(Math.round(podLevel));
     setCard(state === "inPod" && live ? arrived : null);
 
-    // Floors above and below fade into space, framed around the floor in
-    // view. The bottom fade only exists once the lift has left the airlock,
-    // so the thrusters stay sharp on the first screen.
-    const roomTop = ty + along(camLevel, (i) => FLOORS[i].top) * scale;
-    const roomBottom = ty + along(camLevel, (i) => FLOORS[i].bottom) * scale;
-    root.style.setProperty("--fade-top", `${Math.max(110, roomTop + 24)}px`);
-    root.style.setProperty(
-      "--fade-bottom",
-      `${Math.max(110, vh - roomBottom + 24)}px`
-    );
-    root.style.setProperty(
-      "--below-fade",
-      String(clamp(camLevel, 0, 1) * intro)
-    );
-    root.style.setProperty("--intro", String(intro));
+    // While anything moves, the little animations in the rooms hold still:
+    // each of their steps would otherwise redraw part of the moving ship.
+    const moving =
+      shotLevel !== null ||
+      walking ||
+      intro < 1 ||
+      arriving ||
+      Math.abs(target - podLevel) > 0.002 ||
+      Math.abs(podLevel - camLevel) > 0.002;
+    setData(root, "moving", moving ? "true" : null);
 
     raf = requestAnimationFrame(frame);
   }
 
+  // ── Drawing ───────────────────────────────────────────────────────────
+  // Every style is written only when it changes, so a still ship costs
+  // nothing per frame, and the fades move by transform alone.
+  const written = new WeakMap<HTMLElement, Map<string, string>>();
+  function put(el: HTMLElement, prop: "transform" | "opacity", value: string) {
+    let seen = written.get(el);
+    if (!seen) {
+      seen = new Map();
+      written.set(el, seen);
+    }
+    if (seen.get(prop) !== value) {
+      seen.set(prop, value);
+      el.style[prop] = value;
+    }
+  }
+  function setData(el: HTMLElement, key: string, value: string | null) {
+    if ((el.dataset[key] ?? null) !== value) {
+      if (value === null) {
+        delete el.dataset[key];
+      } else {
+        el.dataset[key] = value;
+      }
+    }
+  }
+
+  type View = { scale: number; tx: number; ty: number };
+
+  /** The camera part way (`k` of the way, eased) from the lift to a room's close-up. */
+  function shotView(from: View, close: View, amount: number): View {
+    // Ease in and out, zooming in log space so the speed feels even.
+    const k = amount ** 3 * (amount * (amount * 6 - 15) + 10);
+    const scale = Math.exp(
+      lerp(Math.log(from.scale), Math.log(close.scale), k)
+    );
+    // Zoom about the camera's own focus point, so it reads as one push in.
+    const px = vw / 2;
+    const py = vh * focusY;
+    const cx = lerp(
+      (px - from.tx) / from.scale,
+      (px - close.tx) / close.scale,
+      k
+    );
+    const cy = lerp(
+      (py - from.ty) / from.scale,
+      (py - close.ty) / close.scale,
+      k
+    );
+    return { scale, tx: px - cx * scale, ty: py - cy * scale };
+  }
+
+  /** The camera, and the fades framed around the floor in view. */
+  function cameraStyles(view: View, level: number) {
+    const roomTop = view.ty + along(level, (i) => FLOORS[i].top) * view.scale;
+    const roomBottom =
+      view.ty + along(level, (i) => FLOORS[i].bottom) * view.scale;
+    return {
+      world: `translate3d(${Math.round(view.tx)}px, ${Math.round(view.ty)}px, 0) scale(${view.scale})`,
+      top: fadeScale(Math.max(110, roomTop + 24)),
+      bottom: fadeScale(Math.max(110, vh - roomBottom + 24)),
+    };
+  }
+
+  function writeCamera(view: View, level: number, force = false) {
+    const styles = cameraStyles(view, level);
+    if (force) {
+      written.get(world)?.delete("transform");
+      if (fadeTop) {
+        written.get(fadeTop)?.delete("transform");
+      }
+      if (fadeBottom) {
+        written.get(fadeBottom)?.delete("transform");
+      }
+    }
+    put(world, "transform", styles.world);
+    // Floors above and below fade into space. The bottom fade only exists
+    // once the lift has left the airlock, so the thrusters stay sharp on the
+    // first screen.
+    if (fadeTop) {
+      put(fadeTop, "transform", styles.top);
+      put(fadeTop, "opacity", intro.toFixed(3));
+    }
+    if (fadeBottom) {
+      put(fadeBottom, "transform", styles.bottom);
+      put(fadeBottom, "opacity", (clamp(camLevel, 0, 1) * intro).toFixed(3));
+    }
+  }
+
+  function startShotAnimation(from: View, close: View) {
+    stopShotAnimation(true);
+    shotFrom = shot;
+    shotAnimTarget = shotTarget;
+    const duration = Math.abs(shotTarget - shot) * shotSeconds * 1000;
+    if (duration < 1) {
+      return;
+    }
+    const SAMPLES = 32;
+    const frames = Array.from({ length: SAMPLES + 1 }, (_, j) =>
+      cameraStyles(
+        shotView(from, close, lerp(shotFrom, shotTarget, j / SAMPLES)),
+        camLevel
+      )
+    );
+    const options: KeyframeAnimationOptions = {
+      duration,
+      easing: "linear",
+      fill: "forwards",
+    };
+    shotAnims = [
+      world.animate(
+        frames.map((f) => ({ transform: f.world })),
+        options
+      ),
+    ];
+    if (fadeTop) {
+      shotAnims.push(
+        fadeTop.animate(
+          frames.map((f) => ({ transform: f.top })),
+          options
+        )
+      );
+    }
+    if (fadeBottom) {
+      shotAnims.push(
+        fadeBottom.animate(
+          frames.map((f) => ({ transform: f.bottom })),
+          options
+        )
+      );
+    }
+  }
+
+  /** Drop the shot's animations; `keep` first pins where they had got to. */
+  function stopShotAnimation(keep = false) {
+    if (keep && shotAnims.length > 0 && shotLevel !== null) {
+      const close = roomShot(shotLevel);
+      const cam = camera(camLevel);
+      if (close) {
+        writeCamera(
+          shotView(
+            {
+              scale: cam.scale,
+              tx: vw / 2 - ROCKET.bodyCenterX * cam.scale,
+              ty: vh * cam.focusY - cam.focus * cam.scale,
+            },
+            close,
+            shot
+          ),
+          camLevel,
+          true
+        );
+      }
+    }
+    for (const animation of shotAnims) {
+      animation.cancel();
+    }
+    shotAnims = [];
+    shotAnimTarget = -1;
+  }
+
   // ── Wiring ────────────────────────────────────────────────────────────
   measure();
-  window.addEventListener("resize", measure);
+  // Only a real change of size: a phone's toolbar sliding in and out
+  // resizes the window but not the screen the ship is framed for.
+  let measured = `${window.innerWidth}x${screenHeight()}`;
+  window.addEventListener("resize", () => {
+    const size = `${window.innerWidth}x${screenHeight()}`;
+    if (size !== measured) {
+      measured = size;
+      measure();
+    }
+  });
   window.addEventListener(
     "scroll",
     () => {
@@ -568,6 +759,7 @@ export function mountLift(root: HTMLElement) {
     }
     delete root.dataset.shot;
     delete root.dataset.entering;
+    stopShotAnimation();
     shotLevel = null;
     shot = 0;
     if (state === "inPod") {

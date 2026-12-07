@@ -32,9 +32,11 @@ export function startSky(sky: HTMLCanvasElement) {
   let vh = 0;
   let dpr = 1;
   let count = 0;
+  // Sized to its own box (a fixed-height stage), so a phone's toolbar
+  // sliding never reallocates the canvas.
   const size = () => {
-    vw = window.innerWidth;
-    vh = window.innerHeight;
+    vw = sky.clientWidth || window.innerWidth;
+    vh = sky.clientHeight || window.innerHeight;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     sky.width = Math.round(vw * dpr);
     sky.height = Math.round(vh * dpr);
@@ -78,14 +80,26 @@ export function startSky(sky: HTMLCanvasElement) {
       }
     }
   };
-  const loop = () => {
-    draw();
+  // About 24 redraws a second is plenty (the fastest stars move under a
+  // pixel between them), and halves what a phone spends on the sky.
+  let lastDraw = 0;
+  const loop = (now: number) => {
+    if (now - lastDraw >= 40) {
+      lastDraw = now;
+      draw();
+    }
     requestAnimationFrame(loop);
   };
   size();
   draw();
   requestAnimationFrame(loop);
   window.addEventListener("resize", () => {
+    if (
+      (sky.clientWidth || window.innerWidth) === vw &&
+      (sky.clientHeight || window.innerHeight) === vh
+    ) {
+      return;
+    }
     size();
     draw();
   });

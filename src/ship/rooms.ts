@@ -29,6 +29,36 @@ export type Room = {
   gallery?: string;
 };
 
+/**
+ * The screen height the ship is framed for: the small viewport (100svh),
+ * which stays put while a phone's toolbar slides in and out. Framing for
+ * the live window height instead re-zoomed the whole ship on every step of
+ * that slide. Self-contained, as the pages inline it.
+ */
+export const screenHeight = () => {
+  let probe = document.getElementById("ship-svh");
+  if (!probe) {
+    probe = document.createElement("div");
+    probe.id = "ship-svh";
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText =
+      "position:fixed;top:0;left:0;width:0;height:100vh;height:100svh;visibility:hidden;pointer-events:none";
+    (document.body ?? document.documentElement).append(probe);
+  }
+  return probe.offsetHeight || window.innerHeight;
+};
+
+/**
+ * The fades are drawn at this height and sized with a transform (see
+ * .ship-fade), so moving them never costs a layout or a repaint.
+ */
+export const FADE_HEIGHT = 1000;
+/**
+ * The transform that makes a fade `px` tall. Self-contained (1000 is
+ * FADE_HEIGHT): the pages inline it into their first-paint scripts.
+ */
+export const fadeScale = (px: number) => `scaleY(${(px / 1000).toFixed(4)})`;
+
 /** Keyed by floor id. */
 export const ROOMS: Record<string, Room> = {
   greenhouse: {

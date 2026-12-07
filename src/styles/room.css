@@ -223,7 +223,7 @@
   position: fixed;
   z-index: 5;
   top: 0;
-  height: var(--fade-top, 200px);
+  transform-origin: 50% 0;
   background: linear-gradient(
     to bottom,
     #000 0%,
@@ -235,7 +235,7 @@
 
 .room-vignette-bottom {
   bottom: 0;
-  height: var(--fade-bottom, 200px);
+  transform-origin: 50% 100%;
   background: linear-gradient(
     to top,
     #000 0%,
@@ -422,6 +422,21 @@
   z-index: 6;
   height: calc(100svh + (var(--count) - 1) * 38svh);
   padding-bottom: 0;
+}
+
+/* The timeline script steps the page stop to stop; the cards changing
+   mustn't nudge it off one. */
+.room-site:has(.room-timeline) {
+  overflow-anchor: none;
+}
+
+/* Placed by the timeline script at the middle of each company's stretch. */
+.tl-snap {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
 }
 
 /* Pinned just below the header while the section scrolls past. */
@@ -875,25 +890,106 @@
     display: none;
   }
 
+  /*
+   * Phones: the to-scale timeline doesn't fit, so the companies become a row
+   * of chips that slides along as you go, and the card gets the height.
+   * Everything stays inside the screen; a story too long for a small phone
+   * scrolls within its card.
+   */
   .tl-pin {
-    top: 104px;
+    top: 92px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100svh - 92px - 12px);
   }
 
   .tl-scroll {
+    flex-shrink: 0;
     margin: 0 -12px;
-    padding-inline: 20px;
+    padding: 6px 20px 2px;
   }
 
   .tl {
-    min-width: 820px;
+    min-width: 0;
+    height: auto;
+  }
+
+  .tl-stops {
+    position: static;
+    display: flex;
+    gap: 8px;
+    width: max-content;
+  }
+
+  .tl-stop {
+    position: static;
+    width: auto;
+  }
+
+  /* Just the logos; the one you're on adds its name (its dates are in the card). */
+  .tl-stops {
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tl-label {
+    position: static;
+    gap: 8px;
+    padding: 5px;
+    border-radius: 12px;
+    background: none;
+    opacity: 0.55;
+    transition: opacity 0.35s ease;
+  }
+
+  .tl-stop[aria-selected="true"] .tl-label {
+    padding-right: 10px;
+    opacity: 1;
+  }
+
+  .tl-label-text {
+    display: none;
+  }
+
+  .tl-stop[aria-selected="true"] .tl-label-text {
+    display: block;
+  }
+
+  .tl-company {
+    font-size: 14px;
+    line-height: 18px;
+  }
+
+  .tl-years {
+    display: none;
+  }
+
+  .tl-cursor,
+  .tl-stem,
+  .tl-bar,
+  .tl-axis {
+    display: none;
   }
 
   .tl-details {
-    margin-top: 28px;
+    min-height: 0;
+    margin-top: 18px;
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .tl-detail {
-    padding: 22px 20px;
+    align-self: start;
+    min-height: 0;
+    max-height: 100%;
+    gap: 18px;
+    padding: 20px 18px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .tl-logo-big {
+    width: 34px;
+    height: 34px;
   }
 
   /* Phones: when and where tuck under the role, on one line. */
@@ -905,7 +1001,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 16px;
-    padding-left: 54px;
+    padding-left: 48px;
     text-align: left;
   }
 
@@ -1154,5 +1250,22 @@
   .gallery-nav,
   .gallery-close {
     transition: none;
+  }
+}
+
+/* The smallest phones: a touch smaller, so each story fits its card. */
+@media (max-width: 380px) {
+  .tl-detail {
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .tl-detail h2 {
+    font-size: 22px;
+  }
+
+  .tl-story p {
+    font-size: 14px;
+    line-height: 21px;
   }
 }

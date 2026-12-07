@@ -194,6 +194,17 @@ const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYea
    * section is tall, its contents stay pinned, and how far you are through it
    * picks the company. Clicking one (or the arrow keys) scrolls to its spot.
    */
+  /** A card long enough to scroll on its own, with room to go that way. */
+  const scrollsItself = (target: EventTarget | null, dy: number) => {
+    const card = target instanceof Element ? target.closest<HTMLElement>(".tl-detail") : null;
+    if (!card || card.scrollHeight <= card.clientHeight + 1) {
+      return false;
+    }
+    return dy > 0
+      ? card.scrollTop + card.clientHeight < card.scrollHeight - 1
+      : card.scrollTop > 0;
+  };
+
   for (const root of document.querySelectorAll<HTMLElement>("[data-timeline]")) {
     const pin = root.querySelector<HTMLElement>(".tl-pin");
     const track = root.querySelector<HTMLElement>(".tl-scroll");
@@ -254,6 +265,8 @@ const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYea
       }
     };
 
+    /** Snap stops, one per company (made below). */
+    let snaps: HTMLElement[] = [];
     /** While the page glides to a clicked company, the scroll in between doesn't count. */
     let gliding = false;
     const onScroll = () => {
@@ -265,8 +278,13 @@ const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYea
 
     /** Scroll the page to the middle of a company's stretch. */
     const goTo = (index: number) => {
-      const { start, length } = range();
-      const top = start + ((index + 0.5) / tabs.length) * length;
+      const mark = snaps[index];
+      const top = mark
+        ? mark.getBoundingClientRect().top + window.scrollY
+        : (() => {
+            const { start, length } = range();
+            return start + ((index + 0.5) / tabs.length) * length;
+          })();
       show(index);
       if (Math.abs(window.scrollY - top) < 2) {return;}
       gliding = true;
@@ -299,8 +317,171 @@ const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYea
         tabs[index].focus({ preventScroll: true });
       });
     }
+    // Snap stops at the middle of each company's stretch, where clicking one
+    // lands too: however hard you fling, the page settles on the next company.
+    snaps = tabs.map(() => {
+      const mark = document.createElement("span");
+      mark.className = "tl-snap";
+      mark.setAttribute("aria-hidden", "true");
+      root.append(mark);
+      return mark;
+    });
+    const placeSnaps = () => {
+      const { start, length } = range();
+      const top = root.getBoundingClientRect().top + window.scrollY;
+      for (const [i, mark] of snaps.entries()) {
+        mark.style.top = `${Math.round(start - top + ((i + 0.5) / tabs.length) * length)}px`;
+      }
+    };
+    const relayout = () => {
+      placeSnaps();
+      onScroll();
+    };
+
+    /*
+     * One gesture, one step. A swipe, a wheel flick or a key moves exactly one
+     * stop: the room's art at the top, then each company. Momentum never
+     * carries the page through several companies at once.
+     */
+    const first = () => snaps[0].getBoundingClientRect().top + window.scrollY;
+    /** -1 is the room's art at the top; 0 and up are the companies. */
+    const step = () => (window.scrollY < first() - 8 ? -1 : shown);
+    const move = (dir: number) => {
+      const to = Math.min(tabs.length - 1, step() + dir);
+      if (to === step()) {
+        return;
+      }
+      if (to === -1) {
+        gliding = true;
+        window.addEventListener(
+          "scrollend",
+          () => {
+            gliding = false;
+          },
+          { once: true },
+        );
+        window.scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" });
+      } else {
+        goTo(to);
+      }
+    };
+
+    // Wheels and trackpads: a burst of events (a trackpad's glide included)
+    // is one gesture, ended by a short pause.
+    let lastWheel = 0;
+    let burstStepped = false;
+    window.addEventListener(
+      "wheel",
+      (event) => {
+        if (event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX)) {
+          return;
+        }
+        event.preventDefault();
+        const now = performance.now();
+        if (now - lastWheel > 200) {
+          burstStepped = false;
+        }
+        lastWheel = now;
+        if (!burstStepped && Math.abs(event.deltaY) > 3) {
+          burstStepped = true;
+          move(Math.sign(event.deltaY));
+        }
+      },
+      { passive: false },
+    );
+
+    // Touch: the page holds still under the finger and glides one stop on
+    // release. Sideways swipes (the company chips) and a card long enough to
+    // scroll on its own are left alone.
+    let touch: { x: number; y: number; free: boolean | null; target: EventTarget | null } | null = null;
+    window.addEventListener(
+      "touchstart",
+      (event) => {
+        const [t] = event.touches;
+        touch = event.touches.length === 1 ? { x: t.clientX, y: t.clientY, free: null, target: event.target } : null;
+      },
+      { passive: true },
+    );
+    window.addEventListener(
+      "touchmove",
+      (event) => {
+        if (!touch) {
+          return;
+        }
+        const [t] = event.touches;
+        const dx = touch.x - t.clientX;
+        const dy = touch.y - t.clientY;
+        if (touch.free === null && Math.max(Math.abs(dx), Math.abs(dy)) > 6) {
+          touch.free = Math.abs(dx) > Math.abs(dy) || scrollsItself(touch.target, dy);
+        }
+        if (touch.free === false) {
+          event.preventDefault();
+        }
+      },
+      { passive: false },
+    );
+    window.addEventListener("touchend", (event) => {
+      if (!touch || touch.free !== false) {
+        touch = null;
+        return;
+      }
+      const dy = touch.y - event.changedTouches[0].clientY;
+      touch = null;
+      if (Math.abs(dy) > 24) {
+        move(Math.sign(dy));
+      }
+    });
+
+    // Keys that would scroll the page step instead.
+    window.addEventListener("keydown", (event) => {
+      const el = event.target as HTMLElement | null;
+      if (event.altKey || event.ctrlKey || event.metaKey || el?.closest("input, textarea, select, [contenteditable]")) {
+        return;
+      }
+      const down = ["ArrowDown", "PageDown"].includes(event.key) || (event.key === " " && !event.shiftKey);
+      const up = ["ArrowUp", "PageUp"].includes(event.key) || (event.key === " " && event.shiftKey);
+      if (down || up) {
+        event.preventDefault();
+        move(down ? 1 : -1);
+      }
+    });
+
+    // However the page came to rest (a scrollbar drag, find in page), it
+    // settles on the nearest stop.
+    window.addEventListener("scrollend", () => {
+      if (gliding || touch) {
+        return;
+      }
+      const stops = [0, ...snaps.map((mark) => mark.getBoundingClientRect().top + window.scrollY)];
+      const y = window.scrollY;
+      const last = stops.at(-1) ?? 0;
+      if (y > last + 2) {
+        return;
+      }
+      let nearest = 0;
+      for (const stop of stops) {
+        if (Math.abs(stop - y) < Math.abs(nearest - y)) {
+          nearest = stop;
+        }
+      }
+      if (Math.abs(nearest - y) > 2) {
+        gliding = true;
+        window.addEventListener(
+          "scrollend",
+          () => {
+            gliding = false;
+          },
+          { once: true },
+        );
+        window.scrollTo({ top: nearest, behavior: still.matches ? "auto" : "smooth" });
+      }
+    });
+
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    onScroll();
+    window.addEventListener("resize", relayout);
+    if (pin) {
+      new ResizeObserver(relayout).observe(pin);
+    }
+    relayout();
   }
 </script>

@@ -11,7 +11,7 @@ import Consult from "@/ship/Consult.astro";
 import Gallery from "@/ship/Gallery.astro";
 import Timeline from "@/ship/Timeline.astro";
 import { startSky } from "@/ship/sky";
-import { frameRoom, ROOMS, shotFor } from "@/ship/rooms";
+import { fadeScale, frameRoom, ROOMS, screenHeight, shotFor } from "@/ship/rooms";
 import type { RoomItem } from "@/ship/rooms";
 import { isPublishedPost } from "@/utils/posts";
 import "@/styles/ship.css";
@@ -219,14 +219,24 @@ const fonts =
         is:inline
         set:html={`(() => {
           const frameRoom = ${frameRoom.toString()};
+          const fadeScale = ${fadeScale.toString()};
+          const screenHeight = ${screenHeight.toString()};
           const shot = ${JSON.stringify(shot)};
           const hero = document.querySelector(".room-hero");
           const world = hero.querySelector(".room-world");
+          const top = hero.querySelector(".room-vignette-top");
+          const bottom = hero.querySelector(".room-vignette-bottom");
+          // Framed for the small viewport, which a phone's toolbar sliding in
+          // and out doesn't change; only a real resize reframes the room.
+          let size = "";
           const frame = () => {
-            const { scale, tx, ty, fadeTop, fadeBottom } = frameRoom(shot, innerWidth, innerHeight);
-            hero.style.height = innerHeight + "px";
-            hero.style.setProperty("--fade-top", fadeTop + "px");
-            hero.style.setProperty("--fade-bottom", fadeBottom + "px");
+            const vh = screenHeight();
+            if (innerWidth + "x" + vh === size) return;
+            size = innerWidth + "x" + vh;
+            const { scale, tx, ty, fadeTop, fadeBottom } = frameRoom(shot, innerWidth, vh);
+            hero.style.height = vh + "px";
+            top.style.transform = fadeScale(fadeTop);
+            bottom.style.transform = fadeScale(fadeBottom);
             world.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + scale + ")";
           };
           frame();
@@ -306,7 +316,7 @@ const fonts =
     </main>
 
     <script>
-      import { frameRoom } from "@/ship/rooms";
+      import { fadeScale, frameRoom, screenHeight } from "@/ship/rooms";
       import type { Shot } from "@/ship/rooms";
 
       /*
@@ -349,28 +359,40 @@ const fonts =
             return;
           }
           const vw = window.innerWidth;
-          const vh = window.innerHeight;
+          const vh = screenHeight();
           const close = frameRoom(shot, vw, vh);
           const wide = frameRoom(shot, vw, vh, 1);
           const walkSeconds = Math.max(0.25, Math.abs(walk.to - walk.from) / walk.speed);
           const seconds = Math.max(SHOT_SECONDS, walkSeconds);
           const px = vw / 2;
           const py = vh * (vw < 700 ? 0.5 : 0.52);
-          const start = performance.now();
-          me.dataset.pose = "walk";
-          const tick = (now: number) => {
-            if (!leaving) {return;}
-            const elapsed = (now - start) / 1000;
-            // Camera: ease in and out, zooming in log space about the lift's focus.
-            const k = smoother(clamp01(elapsed / seconds));
+          // The camera pull-out runs as Web Animations, so phones glide it on
+          // the GPU instead of redrawing the whole room at every step of the
+          // zoom: ease in and out, zooming in log space about the lift's focus.
+          const SAMPLES = 32;
+          const frames = Array.from({ length: SAMPLES + 1 }, (_, j) => {
+            const k = smoother(j / SAMPLES);
             const scale = Math.exp(lerp(Math.log(close.scale), Math.log(wide.scale), k));
             const cx = lerp((px - close.tx) / close.scale, (px - wide.tx) / wide.scale, k);
             const cy = lerp((py - close.ty) / close.scale, (py - wide.ty) / wide.scale, k);
             const tx = px - cx * scale;
             const ty = py - cy * scale;
-            world.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${scale})`;
-            hero.style.setProperty("--fade-top", `${Math.max(110, ty + shot.top * scale + 24)}px`);
-            hero.style.setProperty("--fade-bottom", `${Math.max(110, vh - (ty + shot.bottom * scale) + 24)}px`);
+            return {
+              world: `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${scale})`,
+              top: fadeScale(Math.max(110, ty + shot.top * scale + 24)),
+              bottom: fadeScale(Math.max(110, vh - (ty + shot.bottom * scale) + 24)),
+            };
+          });
+          const options: KeyframeAnimationOptions = { duration: seconds * 1000, easing: "linear", fill: "forwards" };
+          world.animate(frames.map((f) => ({ transform: f.world })), options);
+          hero.querySelector(".room-vignette-top")?.animate(frames.map((f) => ({ transform: f.top })), options);
+          hero.querySelector(".room-vignette-bottom")?.animate(frames.map((f) => ({ transform: f.bottom })), options);
+          const start = performance.now();
+          me.dataset.pose = "walk";
+          // The frame loop only walks the character.
+          const tick = (now: number) => {
+            if (!leaving) {return;}
+            const elapsed = (now - start) / 1000;
             // Walk: steady across the room, stepping up into the pod at the end.
             const t = clamp01(elapsed / walkSeconds);
             const inside = t >= 1;
@@ -428,6 +450,10 @@ const fonts =
         if (!event.persisted) {return;}
         leaving = false;
         html.classList.remove("room-leaving");
+        for (const animation of document.getAnimations()) {
+          if (animation instanceof CSSAnimation || animation instanceof CSSTransition) {continue;}
+          animation.cancel();
+        }
         window.dispatchEvent(new Event("resize"));
         if (me) {
           me.style.transform = standing;

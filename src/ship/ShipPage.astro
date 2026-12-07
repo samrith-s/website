@@ -5,7 +5,7 @@ import { ART_PIXEL, FLAMES, FLOORS, ROCKET, SPRITES, TUBE_FRONT } from "@/ship/f
 import Logo from "@/components/Logo.astro";
 import Fx from "@/ship/Fx.astro";
 import { startSky } from "@/ship/sky";
-import { frameRoom, ROOMS, shotFor } from "@/ship/rooms";
+import { fadeScale, frameRoom, ROOMS, screenHeight, shotFor } from "@/ship/rooms";
 import "@/styles/ship.css";
 
 type Props = {
@@ -203,6 +203,9 @@ const shots = Object.fromEntries(
         </div>
       </div>
 
+      <div class="ship-fade ship-fade-top" aria-hidden="true"></div>
+      <div class="ship-fade ship-fade-bottom" aria-hidden="true"></div>
+
       <!--
         Back from a room: the room page walked the character into the pod and
         pulled the camera out to this floor's view before it left. Draw that
@@ -212,6 +215,8 @@ const shots = Object.fromEntries(
         is:inline
         set:html={`(() => {
           const frameRoom = ${frameRoom.toString()};
+          const fadeScale = ${fadeScale.toString()};
+          const screenHeight = ${screenHeight.toString()};
           const shots = ${JSON.stringify(shots)};
           const grid = (v) => Math.round(v / ${ART_PIXEL}) * ${ART_PIXEL};
           const root = document.currentScript.closest(".ship");
@@ -219,7 +224,7 @@ const shots = Object.fromEntries(
           try { note = JSON.parse(sessionStorage.getItem("ship:back") ?? "null"); } catch {}
           const shot = note && shots[note.id];
           if (!shot || shot.path !== "/" + location.hash) return;
-          const { scale, tx, ty, fadeTop, fadeBottom } = frameRoom(shot, innerWidth, innerHeight, 1);
+          const { scale, tx, ty, fadeTop, fadeBottom } = frameRoom(shot, innerWidth, screenHeight(), 1);
           const set = (sel, t) => { const el = root.querySelector(sel); if (el) el.style.transform = t; };
           set(".ship-world", "translate3d(" + tx + "px, " + ty + "px, 0) scale(" + scale + ")");
           set(".ship-pod", shot.pod);
@@ -230,10 +235,11 @@ const shots = Object.fromEntries(
           me.dataset.out = "false";
           root.querySelector(".ship-pod-glass").style.opacity = "1";
           // The vignette exactly as the room page drew it, from the first paint.
-          root.style.setProperty("--fade-top", fadeTop + "px");
-          root.style.setProperty("--fade-bottom", fadeBottom + "px");
-          root.style.setProperty("--intro", "1");
-          root.style.setProperty("--below-fade", "1");
+          for (const [sel, px] of [[".ship-fade-top", fadeTop], [".ship-fade-bottom", fadeBottom]]) {
+            const fade = root.querySelector(sel);
+            fade.style.transform = fadeScale(px);
+            fade.style.opacity = "1";
+          }
           root.dataset.shot = "true";
           root.dataset.ready = "true";
         })();`}
@@ -244,8 +250,6 @@ const shots = Object.fromEntries(
         Fuelling up
       </p>
 
-      <div class="ship-fade ship-fade-top" aria-hidden="true"></div>
-      <div class="ship-fade ship-fade-bottom" aria-hidden="true"></div>
 
       <header class="ship-header">
         <a class="ship-name" href="/">

@@ -55,9 +55,13 @@
 
 /* ── Stage ─────────────────────────────────────────────────────────────── */
 
+/* As tall as the screen with the toolbar hidden, so it never resizes as the
+   toolbar slides; the ship is framed for the small viewport (screenHeight). */
 .ship-stage {
   position: fixed;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100lvh;
   overflow: hidden;
   background: var(--space);
 }
@@ -148,6 +152,8 @@
   image-rendering: pixelated;
   animation: ship-burn 0.42s steps(var(--flame-frames)) infinite;
   pointer-events: none;
+  /* Its own layer: each flicker redraws the flame, not the ship around it. */
+  will-change: transform;
 }
 
 .ship-flame + .ship-flame {
@@ -185,6 +191,14 @@
 .ship-fx > span {
   position: absolute;
   display: block;
+}
+
+/* While the camera or the lift moves (and on the way out of a room), the
+   rooms' little animations hold still: each of their steps would otherwise
+   redraw part of the moving ship, which is what makes phones stutter. */
+.ship[data-moving] .ship-fx *,
+.room-leaving .ship-fx * {
+  animation-play-state: paused;
 }
 
 /* Sprite sheets: plants bend back and forth through their frames. */
@@ -598,16 +612,23 @@
 
 /* ── Fades: the floors above and below drift off into space ───────────── */
 
+/*
+ * Drawn 1000px tall (FADE_HEIGHT in rooms.ts) and sized by the scripts with
+ * scaleY, which only moves a layer: no layout, no repaint per frame.
+ */
 .ship-fade {
   position: fixed;
   inset-inline: 0;
+  height: 1000px;
   pointer-events: none;
+  will-change: transform;
 }
 
 .ship-fade-top {
   top: 0;
-  opacity: var(--intro, 0);
-  height: var(--fade-top, 200px);
+  opacity: 0;
+  transform: scaleY(0.2);
+  transform-origin: 50% 0;
   background: linear-gradient(
     to bottom,
     #000 0%,
@@ -619,8 +640,9 @@
 
 .ship-fade-bottom {
   bottom: 0;
-  height: var(--fade-bottom, 200px);
-  opacity: var(--below-fade, 0);
+  opacity: 0;
+  transform: scaleY(0.2);
+  transform-origin: 50% 100%;
   background: linear-gradient(
     to top,
     #000 0%,
@@ -835,6 +857,13 @@
   height: 100vh;
   height: 100svh;
   scroll-snap-align: start;
+}
+
+/* The airlock, at the very bottom: a full large-viewport screen, so the
+   page can scroll exactly to it whether the toolbar is showing or not. */
+.ship-stop:last-child {
+  height: 100vh;
+  height: 100lvh;
 }
 
 /* ── Accessibility ─────────────────────────────────────────────────────── */
