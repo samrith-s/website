@@ -99,7 +99,7 @@ export const FLOORS: readonly Floor[] = [
     path: "/#nature",
     level: "1",
     name: "Nature",
-    blurb: "Nature, growing slowly",
+    blurb: "Nature, changing slowly",
     href: "/nature/",
     top: 1796,
     bottom: 2063,
