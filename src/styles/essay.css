@@ -75,13 +75,13 @@ html.essay-site {
   position: fixed;
   z-index: 5;
   inset: 0 0 auto;
-  height: clamp(96px, 11vw, 124px);
-  /* Solid behind the header itself, then a short fade. */
+  /* The rooms' fade: long and gradual, so there's no edge to see. */
+  height: 200px;
   background: linear-gradient(
     to bottom,
     #000 0%,
-    #000 52%,
-    rgb(0 0 0 / 0.7) 72%,
+    rgb(0 0 0 / 0.8) 30%,
+    rgb(0 0 0 / 0.35) 65%,
     transparent
   );
   pointer-events: none;
