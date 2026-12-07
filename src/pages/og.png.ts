@@ -12,11 +12,11 @@ export const GET: APIRoute = async ({ request }) => {
 
   try {
     const regularFont = await fetch(
-      "https://samrith.dev/fonts/red-hat-text/regular.ttf"
+      "https://www.samrith.dev/fonts/red-hat-text/regular.ttf"
     ).then((res) => res.arrayBuffer());
 
     const boldFont = await fetch(
-      "https://samrith.dev/fonts/red-hat-text/bold.ttf"
+      "https://www.samrith.dev/fonts/red-hat-text/bold.ttf"
     ).then((res) => res.arrayBuffer());
 
     const res = new ImageResponse(createOgImage(title, description), {

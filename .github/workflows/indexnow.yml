@@ -1,0 +1,37 @@
+# After each production deploy, tell IndexNow (Bing, and the engines that
+# share it, ChatGPT's search among them) about every page in the sitemap, so
+# new and changed pages are picked up in hours rather than weeks.
+#
+# The key is public by design: IndexNow checks it against the file the site
+# serves at /8bfaaa45ed914975a1c474f35d4c931d.txt (public/8bfaaa45ed914975a1c474f35d4c931d.txt).
+name: IndexNow
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    env:
+      HOST: www.samrith.dev
+      KEY: 8bfaaa45ed914975a1c474f35d4c931d
+    steps:
+      - name: Submit every URL in the sitemap
+        run: |
+          set -euo pipefail
+          # The sitemap index lists the sitemaps; each lists the pages.
+          sitemaps=$(curl -fsSL "https://$HOST/sitemap-index.xml" | grep -o '<loc>[^<]*</loc>' | sed -E 's#</?loc>##g')
+          urls=$(for s in $sitemaps; do curl -fsSL "$s" | grep -o '<loc>[^<]*</loc>' | sed -E 's#</?loc>##g'; done | grep "^https://$HOST/" | sort -u)
+          echo "$urls"
+          body=$(jq -n --arg host "$HOST" --arg key "$KEY" \
+            --arg loc "https://$HOST/$KEY.txt" --arg urls "$urls" \
+            '{host: $host, key: $key, keyLocation: $loc, urlList: ($urls | split("\n") | map(select(length > 0)))}')
+          status=$(curl -s -o /dev/stderr -w '%{http_code}' -X POST https://api.indexnow.org/indexnow \
+            -H 'Content-Type: application/json; charset=utf-8' -d "$body")
+          echo "IndexNow answered $status"
+          # 200 accepted, 202 accepted and the key is still being checked.
+          [ "$status" = 200 ] || [ "$status" = 202 ]

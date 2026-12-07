@@ -8,7 +8,7 @@ import tailwind from "@tailwindcss/vite";
 import expressiveCode from "astro-expressive-code";
 import { defineConfig } from "astro/config";
 
-const SITE = "https://samrith.dev";
+const SITE = "https://www.samrith.dev";
 
 export default defineConfig({
   devToolbar: { enabled: false },
