@@ -25,3 +25,9 @@ export const SOCIALS = [
     handle: "samrith-s",
   },
 ] as const;
+
+/**
+ * The Cal.com event the consulting form books into: the part of the booking
+ * page's address after cal.com/, e.g. "samrith/consulting".
+ */
+export const CONSULTING_CAL_LINK = "samrith/20";

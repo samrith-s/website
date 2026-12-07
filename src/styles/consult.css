@@ -1,0 +1,433 @@
+/*
+ * Connect's consulting form: a glass panel under the channels, in the
+ * rooms' type and the lamp's amber for whatever is chosen.
+ */
+
+.room-list.room-consult {
+  padding-top: 8px;
+  /* Clear of the fixed header when the calendar step scrolls it into view. */
+  scroll-margin-top: 88px;
+}
+
+.consult-step {
+  color: var(--lamp);
+}
+
+.consult-card {
+  padding: clamp(22px, 3vw, 36px);
+  border: 1px solid rgb(242 239 232 / 0.08);
+  border-radius: 22px;
+  background: var(--glass);
+}
+
+.consult-form {
+  display: grid;
+  gap: 22px;
+}
+
+/* Wide screens: the pitch on the left, the questions beside it. */
+@media (min-width: 1000px) {
+  .consult-form {
+    grid-template-columns: minmax(260px, 340px) minmax(0, 680px);
+    column-gap: clamp(40px, 6vw, 96px);
+  }
+
+  .consult-lede {
+    grid-row: 1 / span 6;
+    grid-column: 1;
+  }
+
+  .consult-form > :not(.consult-lede) {
+    grid-column: 2;
+  }
+}
+
+.consult-lede h2 {
+  margin: 0;
+  color: var(--hull);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.consult-lede p {
+  margin: 10px 0 0;
+  color: #b9b4aa;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+/* What kind of help: three cards, one lit. */
+.consult-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.consult-kinds legend,
+.consult-field > span {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--room-muted);
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.consult-field em {
+  margin-left: 6px;
+  color: rgb(242 239 232 / 0.3);
+  font-style: normal;
+}
+
+.consult-kind {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid rgb(242 239 232 / 0.1);
+  border-radius: 14px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.consult-kind input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.consult-kind-name {
+  color: var(--hull);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.consult-kind-hint {
+  color: var(--room-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.consult-kind:hover {
+  border-color: rgb(242 239 232 / 0.22);
+}
+
+.consult-kind:has(input:checked) {
+  border-color: rgb(255 181 71 / 0.6);
+  background: rgb(255 181 71 / 0.07);
+}
+
+.consult-kind:has(input:checked) .consult-kind-name {
+  color: var(--lamp);
+}
+
+.consult-kind:has(input:focus-visible) {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+.consult-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.consult-field {
+  display: grid;
+}
+
+.consult-field :is(input, textarea) {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid rgb(242 239 232 / 0.12);
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.45);
+  color: var(--hull);
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  transition: border-color 0.2s ease;
+}
+
+.consult-field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.consult-field :is(input, textarea)::placeholder {
+  color: rgb(242 239 232 / 0.3);
+}
+
+.consult-field :is(input, textarea):hover {
+  border-color: rgb(242 239 232 / 0.22);
+}
+
+.consult-field :is(input, textarea):focus {
+  border-color: var(--lamp);
+  outline: none;
+}
+
+/* Only once someone has had a go at it, not before they've typed. */
+.consult-field :is(input, textarea):user-invalid {
+  border-color: #e0715a;
+}
+
+.consult-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+
+.consult-actions p {
+  margin: 0;
+  color: var(--room-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.consult-go {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lamp);
+  color: #000;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.consult-go span {
+  transition: translate 0.2s ease;
+}
+
+.consult-go:hover {
+  background: #ffc66e;
+}
+
+.consult-go:hover span {
+  translate: 2px 0;
+}
+
+.consult-go:focus-visible,
+.consult-edit:focus-visible {
+  outline: 2px solid var(--hull);
+  outline-offset: 3px;
+}
+
+/* ── Step two: the calendar ────────────────────────────────────────────── */
+
+.consult-book {
+  animation: room-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.consult-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgb(242 239 232 / 0.08);
+}
+
+.consult-who p {
+  margin: 0;
+  color: #b9b4aa;
+  font-size: 15px;
+}
+
+.consult-who strong {
+  color: var(--hull);
+}
+
+.consult-who-email::before {
+  content: "·";
+  margin: 0 8px;
+  color: rgb(242 239 232 / 0.3);
+}
+
+.consult-edit {
+  padding: 7px 14px;
+  border: 1px solid rgb(242 239 232 / 0.14);
+  border-radius: 999px;
+  background: none;
+  color: var(--hull);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.consult-edit:hover {
+  border-color: var(--lamp);
+}
+
+.consult-cal {
+  min-height: 560px;
+  margin-top: 18px;
+  overflow: auto;
+}
+
+/* Until Cal.com draws, a quiet line in its place. */
+.consult-waiting {
+  margin: 0;
+  padding: 40px 0;
+  color: var(--room-muted);
+  font-family: var(--font-label);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.consult-book[data-cal] .consult-waiting {
+  display: none;
+}
+
+/* If Cal.com couldn't draw it, the direct link is the way through. */
+.consult-book[data-cal="failed"] .consult-fallback a {
+  color: var(--lamp);
+}
+
+.consult-fallback {
+  margin: 14px 0 0;
+  color: var(--room-muted);
+  font-size: 13px;
+}
+
+.consult-fallback a {
+  color: var(--hull);
+  text-decoration-color: rgb(255 181 71 / 0.5);
+}
+
+.consult-fallback a:hover {
+  color: var(--lamp);
+}
+
+@media (max-width: 640px) {
+  .consult-kinds,
+  .consult-row {
+    grid-template-columns: 1fr;
+  }
+
+  .consult-card {
+    border-radius: 18px;
+  }
+}
+
+/* ── Channels: a tile per network ──────────────────────────────────────── */
+
+.room-list.room-channels {
+  padding-bottom: 56px;
+}
+
+.room-list ul.channels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.channel {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 20px 22px;
+  border: 1px solid rgb(242 239 232 / 0.08);
+  border-radius: 18px;
+  background: var(--glass);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.channel-mark {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  color: var(--hull);
+  transition: color 0.2s ease;
+}
+
+.channel-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.channel-name {
+  color: var(--hull);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.channel-handle {
+  overflow: hidden;
+  color: var(--room-muted);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.channel-arrow {
+  flex-shrink: 0;
+  color: var(--room-muted);
+  transition:
+    color 0.2s ease,
+    translate 0.2s ease;
+}
+
+.channel:hover,
+.channel:focus-visible {
+  border-color: rgb(255 181 71 / 0.45);
+  background: rgb(255 181 71 / 0.05);
+}
+
+.channel:focus-visible {
+  outline: none;
+}
+
+.channel:hover .channel-mark,
+.channel:hover .channel-arrow,
+.channel:focus-visible .channel-arrow {
+  color: var(--lamp);
+}
+
+.channel:hover .channel-arrow {
+  translate: 2px -2px;
+}
+
+@media (max-width: 760px) {
+  .room-list ul.channels {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .channel {
+    padding: 16px 18px;
+  }
+
+  .room-list.room-channels {
+    padding-bottom: 40px;
+  }
+}

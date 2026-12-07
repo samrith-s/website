@@ -1,4 +1,3 @@
-import { SOCIALS } from "@/consts";
 import projects from "@/projects.json";
 
 import { averageFloorHeight, FLOORS, MAX_SCALE, ROCKET } from "./floors";
@@ -98,14 +97,9 @@ export const ROOMS: Record<string, Room> = {
     title: "Connect",
     intro:
       "Pick a frequency. The radio is always on, wherever your corner of the internet is.",
-    listLabel: "Open channels",
-    items: SOCIALS.map((s, i) => ({
-      name: s.label === "Twitter" ? "X" : s.label,
-      detail: s.handle,
-      tag: i === 0 ? "On air" : `Ch 0${i + 1}`,
-      href: s.href,
-      live: i === 0,
-    })),
+    listLabel: "Channels",
+    // Connect shows its channels as tiles, and the consulting form.
+    items: [],
   },
   bridge: {
     title: "Experience",

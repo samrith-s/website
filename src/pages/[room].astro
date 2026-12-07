@@ -6,6 +6,8 @@ import { SITE_TITLE } from "@/consts";
 import { ART_PIXEL, FLOORS, ROCKET, SPRITES, TUBE_FRONT } from "@/ship/floors";
 import type { Floor } from "@/ship/floors";
 import Fx from "@/ship/Fx.astro";
+import Channels from "@/ship/Channels.astro";
+import Consult from "@/ship/Consult.astro";
 import Gallery from "@/ship/Gallery.astro";
 import Timeline from "@/ship/Timeline.astro";
 import { startSky } from "@/ship/sky";
@@ -235,6 +237,11 @@ const fonts =
       {
         floor.id === "bridge" ? (
           <Timeline label={room.listLabel} />
+        ) : floor.id === "comms" ? (
+          <>
+            <Channels label={room.listLabel} />
+            <Consult />
+          </>
         ) : room.gallery ? (
           <Gallery folder={room.gallery} label={room.listLabel} />
         ) : (

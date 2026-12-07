@@ -1,0 +1,231 @@
+---
+/**
+ * Connect's consulting form: a few questions, then a Cal.com calendar to pick
+ * a time, with the answers carried into the booking. Cal.com is only fetched
+ * once someone asks for the calendar. Without scripts the form still works:
+ * it opens the booking page on Cal.com with what was typed filled in.
+ */
+import { CONSULTING_CAL_LINK } from "@/consts";
+import "@/styles/consult.css";
+
+const kinds = [
+  { value: "Advice call", hint: "One conversation" },
+  { value: "A project", hint: "Something to build" },
+  { value: "Ongoing help", hint: "Advisory, mentoring" },
+];
+const bookingPage = `https://cal.com/${CONSULTING_CAL_LINK}`;
+---
+
+<section class="room-list room-consult" aria-labelledby="consult-label" data-cal={CONSULTING_CAL_LINK}>
+  <p class="room-list-head">
+    <span id="consult-label">Consulting</span>
+    <span class="consult-step" aria-live="polite">Step 1 / 2</span>
+  </p>
+
+  <div class="consult-card">
+    <form class="consult-form" action={bookingPage} method="get">
+      <div class="consult-lede">
+        <h2>Work with me</h2>
+        <p>
+          Startups and teams building developer tools, AI products, or the engineering team behind them. Tell me a
+          little about it, then pick a time to talk.
+        </p>
+      </div>
+
+      <fieldset class="consult-kinds">
+        <legend>What do you need?</legend>
+        {
+          kinds.map((kind, i) => (
+            <label class="consult-kind">
+              <input type="radio" name="kind" value={kind.value} checked={i === 0} />
+              <span class="consult-kind-name">{kind.value}</span>
+              <span class="consult-kind-hint">{kind.hint}</span>
+            </label>
+          ))
+        }
+      </fieldset>
+
+      <div class="consult-row">
+        <label class="consult-field">
+          <span>Name</span>
+          <input name="name" autocomplete="name" required />
+        </label>
+        <label class="consult-field">
+          <span>Email</span>
+          <input name="email" type="email" autocomplete="email" required />
+        </label>
+      </div>
+      <label class="consult-field">
+        <span>Company <em>optional</em></span>
+        <input name="company" autocomplete="organization" />
+      </label>
+      <label class="consult-field">
+        <span>What are you working on?</span>
+        <textarea
+          name="notes"
+          rows="4"
+          required
+          placeholder="Where things are, and where you'd like them to be."></textarea>
+      </label>
+
+      <div class="consult-actions">
+        <button type="submit" class="consult-go">Pick a time <span aria-hidden="true">→</span></button>
+        <p>Next, a calendar. Your answers go along with the booking.</p>
+      </div>
+    </form>
+
+    <div class="consult-book" hidden>
+      <div class="consult-who">
+        <p>
+          Booking as <strong class="consult-who-name"></strong>
+          <span class="consult-who-email"></span>
+        </p>
+        <button type="button" class="consult-edit">Edit details</button>
+      </div>
+      <div class="consult-cal" id="consult-cal">
+        <p class="consult-waiting">Tuning in to the calendar…</p>
+      </div>
+      <p class="consult-fallback">
+        Calendar not showing? <a class="consult-direct" href={bookingPage} target="_blank" rel="noopener"
+          >Book on Cal.com ↗</a
+        >
+      </p>
+    </div>
+  </div>
+</section>
+
+<script>
+  type CalApi = ((...args: unknown[]) => void) & { q?: unknown[][] };
+  type Cal = CalApi & { loaded?: boolean; ns: Record<string, CalApi> };
+  type CalWindow = Window & { Cal?: Cal };
+
+  const EMBED = "https://app.cal.com/embed/embed.js";
+  const NAMESPACE = "consult";
+
+  /** Holds a call until embed.js arrives to make it. */
+  const queue = (api: CalApi, args: unknown[]) => {
+    api.q ??= [];
+    api.q.push(args);
+  };
+
+  /**
+   * Cal.com's own embed loader: queues calls until embed.js arrives and
+   * replays them. Kept in step with the snippet in @calcom/embed-snippet.
+   */
+  const loadCal = (): Cal => {
+    const w = window as CalWindow;
+    if (w.Cal) {
+      return w.Cal;
+    }
+    const cal = function calApi(...args: unknown[]) {
+      if (!cal.loaded) {
+        cal.ns = {};
+        cal.q ??= [];
+        const script = document.createElement("script");
+        script.src = EMBED;
+        script.async = true;
+        document.head.append(script);
+        cal.loaded = true;
+      }
+      if (args[0] === "init") {
+        const [, namespace] = args;
+        if (typeof namespace === "string") {
+          const api: CalApi = (...inner: unknown[]) => queue(api, inner);
+          cal.ns[namespace] ??= api;
+          queue(cal.ns[namespace], args);
+          queue(cal, ["initNamespace", namespace]);
+        } else {
+          queue(cal, args);
+        }
+        return;
+      }
+      queue(cal, args);
+    } as Cal;
+    cal.ns = {};
+    w.Cal = cal;
+    return cal;
+  };
+
+  const section = document.querySelector<HTMLElement>(".room-consult");
+  const form = section?.querySelector<HTMLFormElement>(".consult-form");
+  const book = section?.querySelector<HTMLElement>(".consult-book");
+  const target = section?.querySelector<HTMLElement>(".consult-cal");
+  if (section && form && book && target) {
+    const link = section.dataset.cal ?? "";
+    const step = section.querySelector(".consult-step");
+    const whoName = section.querySelector(".consult-who-name");
+    const whoEmail = section.querySelector(".consult-who-email");
+    const direct = section.querySelector<HTMLAnchorElement>(".consult-direct");
+    let started = false;
+
+    const details = () => {
+      const data = new FormData(form);
+      const text = (key: string) => String(data.get(key) ?? "").trim();
+      const company = text("company");
+      return {
+        name: text("name"),
+        email: text("email"),
+        // One note for the booking: what kind of help, who for, and the story.
+        notes: [`${text("kind")}${company ? ` · ${company}` : ""}`, text("notes")].filter(Boolean).join("\n\n"),
+      };
+    };
+
+    const showCalendar = () => {
+      const config = details();
+      if (whoName) {
+        whoName.textContent = config.name;
+      }
+      if (whoEmail) {
+        whoEmail.textContent = config.email;
+      }
+      if (direct) {
+        direct.href = `https://cal.com/${link}?${new URLSearchParams(config)}`;
+      }
+
+      const cal = loadCal();
+      if (started) {
+        // New answers: a fresh calendar, filled in with them.
+        target.replaceChildren();
+        delete book.dataset.cal;
+      } else {
+        started = true;
+        cal("init", NAMESPACE, { origin: "https://app.cal.com" });
+        cal.ns[NAMESPACE]("ui", {
+          theme: "dark",
+          layout: "month_view",
+          hideEventTypeDetails: false,
+          cssVarsPerTheme: { dark: { "cal-brand": "#ffb547" } },
+        });
+        // The waiting line goes once the calendar has drawn (or failed to).
+        const settled = (ready: boolean) => () => (book.dataset.cal = ready ? "ready" : "failed");
+        cal.ns[NAMESPACE]("on", { action: "linkReady", callback: settled(true) });
+        cal.ns[NAMESPACE]("on", { action: "linkFailed", callback: settled(false) });
+      }
+      cal.ns[NAMESPACE]("inline", {
+        elementOrSelector: "#consult-cal",
+        calLink: link,
+        config: { ...config, theme: "dark", layout: "month_view" },
+      });
+
+      form.hidden = true;
+      book.hidden = false;
+      if (step) {
+        step.textContent = "Step 2 / 2";
+      }
+      section.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    };
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      showCalendar();
+    });
+    section.querySelector(".consult-edit")?.addEventListener("click", () => {
+      book.hidden = true;
+      form.hidden = false;
+      if (step) {
+        step.textContent = "Step 1 / 2";
+      }
+      form.querySelector<HTMLInputElement>("input[name=name]")?.focus();
+    });
+  }
+</script>
