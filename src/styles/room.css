@@ -1132,19 +1132,44 @@
 }
 
 .gallery-viewer[data-state="open"]::backdrop {
-  opacity: 1;
+  opacity: calc(1 - var(--pull, 0));
+}
+
+/* While a photo is pulled, everything follows the finger at once. */
+.gallery-viewer[data-pulling]::backdrop {
+  transition: none;
+}
+
+.gallery-viewer[data-pulling]
+  :is(.gallery-count, .gallery-nav, .gallery-close) {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
+/* The page holds still behind an open photo. */
+.gallery-locked,
+.gallery-locked body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .gallery-stage {
   position: relative;
   overflow: hidden;
   border-radius: 8px;
+  /* Dragged by script to close; pinching still zooms. */
+  touch-action: pinch-zoom;
+  cursor: grab;
+  user-select: none;
   transform-origin: center;
   will-change: transform;
 }
 
 .gallery-stage img {
   display: block;
+  /* The stage takes the drag, not the browser's own image drag. */
+  pointer-events: none;
+  -webkit-user-drag: none;
   width: 100%;
   height: 100%;
   object-fit: cover;

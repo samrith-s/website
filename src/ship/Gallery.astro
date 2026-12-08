@@ -166,12 +166,24 @@ const photos = await Promise.all(
       new Image().src = photos[(at + 1) % photos.length].dataset.full ?? "";
     };
 
-    /** From the photo's place on the wall into the viewer (or back, reversed). */
-    const flight = (photo: HTMLButtonElement, back: boolean) => {
+    /**
+     * From the photo's place on the wall into the viewer (or back, reversed).
+     * `pulled` is where a pull to close left the photo: the way back starts
+     * from there rather than from the middle.
+     */
+    const flight = (photo: HTMLButtonElement, back: boolean, pulled = "") => {
       const from = photo.getBoundingClientRect();
+      // Measured where the photo rests, without the pull.
+      stage.style.transform = "";
       const to = stage.getBoundingClientRect();
       const onScreen = from.bottom > 0 && from.top < innerHeight;
       if (still.matches || !onScreen) {
+        if (pulled) {
+          return stage.animate([{ transform: pulled, opacity: 1 }, { transform: pulled, opacity: 0 }], {
+            duration: 200,
+            fill: "both",
+          });
+        }
         return stage.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: 200,
           direction: back ? "reverse" : "normal",
@@ -182,6 +194,15 @@ const photos = await Promise.all(
       const sy = from.height / to.height;
       const dx = from.left + from.width / 2 - (to.left + to.width / 2);
       const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      if (pulled) {
+        return stage.animate(
+          [
+            { transform: pulled, borderRadius: "8px" },
+            { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: `${12 / sx}px / ${12 / sy}px` },
+          ],
+          { duration: 420, easing: "cubic-bezier(0.3, 0, 0.2, 1)", fill: "both" },
+        );
+      }
       return stage.animate(
         [
           // Corner radius counter-scaled, so it stays the wall's 12px in flight.
@@ -202,12 +223,17 @@ const photos = await Promise.all(
         return;
       }
       busy = true;
+      // The page underneath holds still while a photo is open.
+      document.documentElement.classList.add("gallery-locked");
       viewer.showModal();
       show(index);
       const photo = photos[at];
       photo.style.visibility = "hidden";
       viewer.dataset.state = "open";
-      await flight(photo, false).finished;
+      const flying = flight(photo, false);
+      await flying.finished;
+      // Its last frame is the photo at rest; let go of it, so a pull can move it.
+      flying.cancel();
       photo.style.visibility = "";
       busy = false;
     };
@@ -221,12 +247,16 @@ const photos = await Promise.all(
       // Back to its place on the wall, which may be elsewhere after stepping through.
       photo.scrollIntoView({ block: "nearest" });
       viewer.dataset.state = "closing";
-      const flying = flight(photo, true);
+      const flying = flight(photo, true, stage.style.transform);
       photo.style.visibility = "hidden";
       await flying.finished;
       photo.style.visibility = "";
       viewer.close();
       flying.cancel();
+      pull = 0;
+      viewer.style.removeProperty("--pull");
+      delete viewer.dataset.pulling;
+      document.documentElement.classList.remove("gallery-locked");
       history.replaceState(history.state, "", location.pathname + location.search);
       delete viewer.dataset.state;
       busy = false;
@@ -268,6 +298,99 @@ const photos = await Promise.all(
       }
     });
     viewer.addEventListener("close", () => photos[at].focus({ preventScroll: true }));
+
+    /*
+     * Pull to close: drag the photo, or scroll, up or down. It follows,
+     * shrinking a little as the room shows through again. Let go past a fifth
+     * of its height and it flies back to the wall; short of that, it settles.
+     */
+    const PULL_CLOSE = 0.2;
+    let pull = 0;
+    const pullTo = (dy: number) => {
+      pull = dy;
+      const amount = Math.min(1, Math.abs(dy) / (stage.offsetHeight || 1));
+      stage.style.transform = dy ? `translateY(${dy}px) scale(${1 - amount * 0.3})` : "";
+      // How far towards closing: the room fades in as it nears the line.
+      viewer.style.setProperty("--pull", String(Math.min(1, amount / PULL_CLOSE) * 0.5));
+    };
+    const pulledFar = () => Math.abs(pull) > stage.offsetHeight * PULL_CLOSE;
+    const release = async () => {
+      if (pulledFar()) {
+        await close();
+        return;
+      }
+      const from = stage.style.transform;
+      delete viewer.dataset.pulling;
+      pullTo(0);
+      if (from && !still.matches) {
+        stage.animate([{ transform: from }, { transform: "none" }], {
+          duration: 280,
+          easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        });
+      }
+    };
+
+    /*
+     * A wheel or trackpad: the scroll moves the photo, as it would the page.
+     * Nothing is decided until the scroll stops, so scrolling back undoes it.
+     * (A trackpad doesn't say when the fingers lift; a pause this long is it.)
+     */
+    const WHEEL_REST = 280;
+    let wheelRest = 0;
+    viewer.addEventListener(
+      "wheel",
+      (event) => {
+        event.preventDefault();
+        if (busy || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+          return;
+        }
+        viewer.dataset.pulling = "";
+        // Held within half its height, so a long fling can't send it off screen.
+        const most = stage.offsetHeight * 0.5;
+        const next = pull - event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+        pullTo(Math.max(-most, Math.min(most, next)));
+        clearTimeout(wheelRest);
+        wheelRest = window.setTimeout(release, WHEEL_REST);
+      },
+      { passive: false },
+    );
+
+    // A finger (or a mouse) dragging the photo.
+    let drag: { id: number; x: number; y: number; on: boolean } | null = null;
+    stage.addEventListener("pointerdown", (event) => {
+      if (!busy && event.button === 0) {
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, on: false };
+      }
+    });
+    viewer.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id || busy) {
+        return;
+      }
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.on) {
+        // Only a mostly vertical drag pulls.
+        if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) {
+          return;
+        }
+        drag.on = true;
+        viewer.dataset.pulling = "";
+        stage.setPointerCapture(event.pointerId);
+      }
+      pullTo(dy);
+    });
+    const letGo = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.id) {
+        return;
+      }
+      const pulling = drag.on;
+      drag = null;
+      if (pulling) {
+        void release();
+      }
+    };
+    viewer.addEventListener("pointerup", letGo);
+    viewer.addEventListener("pointercancel", letGo);
     addEventListener("resize", () => {
       if (viewer.open) {
         fit(photos[at]);
