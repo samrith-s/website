@@ -178,11 +178,15 @@ const photos = await Promise.all(
       const to = stage.getBoundingClientRect();
       const onScreen = from.bottom > 0 && from.top < innerHeight;
       if (still.matches || !onScreen) {
-        if (pulled) {
-          return stage.animate([{ transform: pulled, opacity: 1 }, { transform: pulled, opacity: 0 }], {
-            duration: 200,
-            fill: "both",
-          });
+        if (back && !still.matches) {
+          const at = pulled || "none";
+          return stage.animate(
+            [
+              { transform: at, opacity: 1 },
+              { transform: `${at === "none" ? "" : at} scale(0.85)`, opacity: 0 },
+            ],
+            { duration: 260, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "both" },
+          );
         }
         return stage.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: 200,
@@ -244,11 +248,9 @@ const photos = await Promise.all(
       }
       busy = true;
       const photo = photos[at];
-      // Back to its place on the wall, which may be elsewhere after stepping
-      // through. The page is let go first (a locked page may refuse to scroll),
-      // and it jumps rather than glides, so the place is measured where it is.
-      document.documentElement.classList.remove("gallery-locked");
-      photo.scrollIntoView({ block: "center", behavior: "instant" });
+      // Back to its place on the wall if that's on screen. The page is never
+      // scrolled to it: that jerks the room behind. Off screen (after stepping
+      // through), it shrinks away where it is instead.
       viewer.dataset.state = "closing";
       const flying = flight(photo, true, stage.style.transform);
       photo.style.visibility = "hidden";
