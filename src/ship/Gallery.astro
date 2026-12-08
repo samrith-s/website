@@ -347,6 +347,21 @@ const photos = await Promise.all(
      */
     const SETTLE_REST = 200;
     let wheelRest = 0;
+    /*
+     * The scroll that closed the photo carries on after it (the rest of the
+     * gesture, then the trackpad's momentum). None of it reaches the page:
+     * it's swallowed until the wheel has been quiet for a moment.
+     */
+    const QUIET = 250;
+    let swallowUntil = 0;
+    const swallow = (event: WheelEvent) => {
+      if (event.timeStamp < swallowUntil) {
+        event.preventDefault();
+        swallowUntil = event.timeStamp + QUIET;
+      } else {
+        removeEventListener("wheel", swallow);
+      }
+    };
     viewer.addEventListener(
       "wheel",
       (event) => {
@@ -354,10 +369,16 @@ const photos = await Promise.all(
         if (busy || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
           return;
         }
+        if (event.timeStamp < swallowUntil) {
+          // Still the tail of the scroll that closed the last photo.
+          return;
+        }
         viewer.dataset.pulling = "";
         pullTo(pull - event.deltaY * (event.deltaMode === 1 ? 16 : 1));
         clearTimeout(wheelRest);
         if (pulledFar()) {
+          swallowUntil = event.timeStamp + QUIET;
+          addEventListener("wheel", swallow, { passive: false });
           void close();
         } else {
           wheelRest = window.setTimeout(release, SETTLE_REST);
