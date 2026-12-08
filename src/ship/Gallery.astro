@@ -304,8 +304,9 @@ const photos = await Promise.all(
 
     /*
      * Pull to close: drag the photo, or scroll, up or down. It follows,
-     * shrinking a little as the room shows through again. Let go past a fifth
-     * of its height and it flies back to the wall; short of that, it settles.
+     * shrinking a little as the room shows through again. Past a fifth of its
+     * height it flies back to the wall: at once when scrolled, on lifting the
+     * finger when dragged. Short of that, it settles.
      */
     const PULL_CLOSE = 0.2;
     let pull = 0;
@@ -338,65 +339,32 @@ const photos = await Promise.all(
     };
 
     /*
-     * A wheel or trackpad: the scroll moves the photo, as it would the page.
-     * Nothing is decided while the fingers are down, so scrolling back undoes
-     * it. A trackpad never says when they lift, but it shows it: the scroll
-     * carries on by itself in steadily shrinking steps (momentum). That, or a
-     * long stillness, is letting go. Short of the line, a brief pause settles
-     * it, since there is nothing to undo.
+     * A wheel or trackpad: the scroll moves the photo, as it would the page,
+     * and past the line it goes back to the wall at once. Short of the line,
+     * it settles back once the scroll stops.
      */
-    const SETTLE_REST = 280;
-    const CLOSE_REST = 1000;
+    const SETTLE_REST = 200;
     let wheelRest = 0;
-    let lastDelta = 0;
-    let lastAt = 0;
-    let shrinking = 0;
-    /** After deciding on momentum, the rest of it is ignored until the scroll goes quiet. */
-    let draining = false;
-    /** Momentum: the same direction, each step a little smaller, arriving every frame. */
-    const coasting = (delta: number, now: number) => {
-      const steady = now - lastAt < 50 && Math.sign(delta) === Math.sign(lastDelta);
-      const smaller = Math.abs(delta) < Math.abs(lastDelta) && Math.abs(delta) > Math.abs(lastDelta) * 0.75;
-      shrinking = steady && smaller ? shrinking + 1 : 0;
-      lastDelta = delta;
-      lastAt = now;
-      return shrinking >= 4;
-    };
     viewer.addEventListener(
       "wheel",
       (event) => {
         event.preventDefault();
-        if (draining) {
-          const quiet = event.timeStamp - lastAt > 120;
-          lastAt = event.timeStamp;
-          if (!quiet) {
-            return;
-          }
-          draining = false;
-          lastDelta = 0;
-        }
         if (busy || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
           return;
         }
         viewer.dataset.pulling = "";
-        const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
-        // Held within half its height, so a long fling can't send it off screen.
-        const most = stage.offsetHeight * 0.5;
-        pullTo(Math.max(-most, Math.min(most, pull - delta)));
+        pullTo(pull - event.deltaY * (event.deltaMode === 1 ? 16 : 1));
         clearTimeout(wheelRest);
-        if (coasting(delta, event.timeStamp)) {
-          // The fingers are off: decide now, and let the rest of the coast pass.
-          shrinking = 0;
-          draining = true;
-          void release();
-          return;
+        if (pulledFar()) {
+          void close();
+        } else {
+          wheelRest = window.setTimeout(release, SETTLE_REST);
         }
-        wheelRest = window.setTimeout(release, pulledFar() ? CLOSE_REST : SETTLE_REST);
       },
       { passive: false },
     );
 
-    // A finger (or a mouse) dragging the photo.
+    // A finger (or a mouse) dragging the photo: decided when it lifts.
     let drag: { id: number; x: number; y: number; on: boolean } | null = null;
     stage.addEventListener("pointerdown", (event) => {
       if (!busy && event.button === 0) {
