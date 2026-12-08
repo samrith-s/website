@@ -244,8 +244,11 @@ const photos = await Promise.all(
       }
       busy = true;
       const photo = photos[at];
-      // Back to its place on the wall, which may be elsewhere after stepping through.
-      photo.scrollIntoView({ block: "nearest" });
+      // Back to its place on the wall, which may be elsewhere after stepping
+      // through. The page is let go first (a locked page may refuse to scroll),
+      // and it jumps rather than glides, so the place is measured where it is.
+      document.documentElement.classList.remove("gallery-locked");
+      photo.scrollIntoView({ block: "center", behavior: "instant" });
       viewer.dataset.state = "closing";
       const flying = flight(photo, true, stage.style.transform);
       photo.style.visibility = "hidden";
@@ -314,8 +317,12 @@ const photos = await Promise.all(
       viewer.style.setProperty("--pull", String(Math.min(1, amount / PULL_CLOSE) * 0.5));
     };
     const pulledFar = () => Math.abs(pull) > stage.offsetHeight * PULL_CLOSE;
-    const release = async () => {
-      if (pulledFar()) {
+    const release = async (cancelled = false) => {
+      clearTimeout(wheelRest);
+      if (!viewer.open || busy) {
+        return;
+      }
+      if (pulledFar() && !cancelled) {
         await close();
         return;
       }
@@ -332,25 +339,59 @@ const photos = await Promise.all(
 
     /*
      * A wheel or trackpad: the scroll moves the photo, as it would the page.
-     * Nothing is decided until the scroll stops, so scrolling back undoes it.
-     * (A trackpad doesn't say when the fingers lift; a pause this long is it.)
+     * Nothing is decided while the fingers are down, so scrolling back undoes
+     * it. A trackpad never says when they lift, but it shows it: the scroll
+     * carries on by itself in steadily shrinking steps (momentum). That, or a
+     * long stillness, is letting go. Short of the line, a brief pause settles
+     * it, since there is nothing to undo.
      */
-    const WHEEL_REST = 280;
+    const SETTLE_REST = 280;
+    const CLOSE_REST = 1000;
     let wheelRest = 0;
+    let lastDelta = 0;
+    let lastAt = 0;
+    let shrinking = 0;
+    /** After deciding on momentum, the rest of it is ignored until the scroll goes quiet. */
+    let draining = false;
+    /** Momentum: the same direction, each step a little smaller, arriving every frame. */
+    const coasting = (delta: number, now: number) => {
+      const steady = now - lastAt < 50 && Math.sign(delta) === Math.sign(lastDelta);
+      const smaller = Math.abs(delta) < Math.abs(lastDelta) && Math.abs(delta) > Math.abs(lastDelta) * 0.75;
+      shrinking = steady && smaller ? shrinking + 1 : 0;
+      lastDelta = delta;
+      lastAt = now;
+      return shrinking >= 4;
+    };
     viewer.addEventListener(
       "wheel",
       (event) => {
         event.preventDefault();
+        if (draining) {
+          const quiet = event.timeStamp - lastAt > 120;
+          lastAt = event.timeStamp;
+          if (!quiet) {
+            return;
+          }
+          draining = false;
+          lastDelta = 0;
+        }
         if (busy || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
           return;
         }
         viewer.dataset.pulling = "";
+        const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
         // Held within half its height, so a long fling can't send it off screen.
         const most = stage.offsetHeight * 0.5;
-        const next = pull - event.deltaY * (event.deltaMode === 1 ? 16 : 1);
-        pullTo(Math.max(-most, Math.min(most, next)));
+        pullTo(Math.max(-most, Math.min(most, pull - delta)));
         clearTimeout(wheelRest);
-        wheelRest = window.setTimeout(release, WHEEL_REST);
+        if (coasting(delta, event.timeStamp)) {
+          // The fingers are off: decide now, and let the rest of the coast pass.
+          shrinking = 0;
+          draining = true;
+          void release();
+          return;
+        }
+        wheelRest = window.setTimeout(release, pulledFar() ? CLOSE_REST : SETTLE_REST);
       },
       { passive: false },
     );
@@ -386,7 +427,8 @@ const photos = await Promise.all(
       const pulling = drag.on;
       drag = null;
       if (pulling) {
-        void release();
+        // Only a real lift closes it; a touch the browser took over settles back.
+        void release(event.type === "pointercancel");
       }
     };
     viewer.addEventListener("pointerup", letGo);
